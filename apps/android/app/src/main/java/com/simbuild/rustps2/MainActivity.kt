@@ -122,7 +122,7 @@ private fun RustPs2App() {
                     .padding(horizontal = 22.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                StatusHeader()
+                StatusHeader(coreStatus = NativeCore.status())
                 BrandHeader()
                 StepProgress(active = when (page) { SetupPage.Welcome -> 0; SetupPage.Bios -> 1; SetupPage.Games -> 2 })
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -155,10 +155,19 @@ private fun RustPs2App() {
 }
 
 @Composable
-private fun StatusHeader() {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("9:41", fontSize = 12.sp, color = PrimaryText, fontWeight = FontWeight.Medium)
-        Text("RUST BUILD  ·  PREVIEW", fontSize = 9.sp, color = Muted, letterSpacing = 1.1.sp)
+private fun StatusHeader(coreStatus: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("RUSTPS2  ·  PREVIEW", fontSize = 9.sp, color = Muted, letterSpacing = 1.1.sp)
+            Text("ANDROID", fontSize = 9.sp, color = Cyan, letterSpacing = 1.1.sp)
+        }
+        Text(
+            coreStatus,
+            fontSize = 10.sp,
+            color = if (coreStatus.startsWith("Rust bridge connected")) Green else Amber,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
