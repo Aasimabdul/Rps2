@@ -1,0 +1,11 @@
+target/
+build/
+.gradle/
+.idea/
+local.properties
+*.iml
+.DS_Store
+*.apk
+*.aab
+*.so
+.env
