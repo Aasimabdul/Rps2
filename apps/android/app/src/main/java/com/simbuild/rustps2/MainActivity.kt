@@ -94,10 +94,10 @@ private fun RustPs2App() {
         if (uri != null) {
             try {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                androidx.activity.compose.LocalActivity.current?.contentResolver?.takePersistableUriPermission(uri, flags)
+                context.contentResolver.takePersistableUriPermission(uri, flags)
             } catch (_: Exception) { }
             gameUri = uri
-            val root = DocumentFile.fromTreeUri(androidx.activity.compose.LocalActivity.current!!, uri)
+            val root = DocumentFile.fromTreeUri(context, uri)
             games = root?.listFiles()?.filter {
                 it.isFile && it.name?.substringAfterLast('.', "")?.lowercase() in setOf("iso", "chd", "cso", "zso")
             }?.sortedBy { it.name?.lowercase() }.orEmpty()
