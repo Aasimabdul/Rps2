@@ -208,41 +208,46 @@ private fun WelcomeScreen(
     onRunDemo: () -> Unit,
     onContinue: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(
-            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF0D1E30)).border(1.dp, Color(0xFF17344A), RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Keep the primary action pinned to the bottom; only the welcome content scrolls.
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PS2", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Cyan, letterSpacing = 2.sp)
-                Text("CLASSICS, REIMAGINED", fontSize = 9.sp, color = Muted, letterSpacing = 2.sp)
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Your games. Your way.", fontSize = 27.sp, lineHeight = 32.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
-            Text("A lightweight, Rust-powered PS2 emulator project for Android.", fontSize = 14.sp, lineHeight = 21.sp, color = Muted)
-        }
-        Surface(color = PanelAlt, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                SectionLabel("BEFORE YOU BEGIN")
-                NoteLine("•", "Provide your own legally obtained PS2 BIOS file.")
-                NoteLine("•", "Use game images from discs you own and have the right to use.")
-                NoteLine("•", "Compatibility and performance vary by device and game.")
-            }
-        }
-        Surface(color = PanelAlt, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("RUST CORE SELF-TEST", fontSize = 9.sp, color = Cyan, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-                Text("Runs two synthetic instructions through the native Rust CPU interpreter. This does not boot a PS2 game.", fontSize = 11.sp, lineHeight = 16.sp, color = Muted)
-                OutlinedButton(onClick = onRunDemo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Text("Run Rust CPU demo", color = Cyan, fontSize = 12.sp)
+            Box(
+                Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF0D1E30)).border(1.dp, Color(0xFF17344A), RoundedCornerShape(24.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("PS2", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Cyan, letterSpacing = 2.sp)
+                    Text("CLASSICS, REIMAGINED", fontSize = 9.sp, color = Muted, letterSpacing = 2.sp)
                 }
-                if (demoResult != null) Text(demoResult, color = if (demoResult.startsWith("Rust CPU demo passed")) Green else Amber, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Your games. Your way.", fontSize = 26.sp, lineHeight = 31.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+                Text("A lightweight, Rust-powered PS2 emulator project for Android.", fontSize = 13.sp, lineHeight = 19.sp, color = Muted)
+            }
+            Surface(color = PanelAlt, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    SectionLabel("BEFORE YOU BEGIN")
+                    NoteLine("•", "Provide your own legally obtained PS2 BIOS file.")
+                    NoteLine("•", "Use game images from discs you own and have the right to use.")
+                    NoteLine("•", "Compatibility and performance vary by device and game.")
+                }
+            }
+            Surface(color = PanelAlt, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("RUST CORE SELF-TEST", fontSize = 9.sp, color = Cyan, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+                    Text("Runs two synthetic instructions through the native Rust CPU interpreter. This does not boot a PS2 game.", fontSize = 11.sp, lineHeight = 16.sp, color = Muted)
+                    OutlinedButton(onClick = onRunDemo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text("Run Rust CPU demo", color = Cyan, fontSize = 12.sp)
+                    }
+                    if (demoResult != null) Text(demoResult, color = if (demoResult.startsWith("Rust CPU demo passed")) Green else Amber, fontSize = 11.sp, lineHeight = 16.sp)
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        PrimaryButton("I understand · Continue", onContinue)
+        PrimaryButton("Next", onContinue)
         Text("No BIOS files or games are included.", fontSize = 10.sp, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
