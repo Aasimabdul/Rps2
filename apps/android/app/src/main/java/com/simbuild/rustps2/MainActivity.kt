@@ -69,6 +69,7 @@ private fun RustPs2App() {
     var games by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var selectedGame by remember { mutableStateOf<DocumentFile?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var demoResult by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -128,6 +129,8 @@ private fun RustPs2App() {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (page) {
                     SetupPage.Welcome -> WelcomeScreen(
+                        demoResult = demoResult,
+                        onRunDemo = { demoResult = NativeCore.runSyntheticDemo() },
                         onContinue = { page = SetupPage.Bios }
                     )
                     SetupPage.Bios -> BiosScreen(
@@ -200,7 +203,11 @@ private fun StepProgress(active: Int) {
 }
 
 @Composable
-private fun WelcomeScreen(onContinue: () -> Unit) {
+private fun WelcomeScreen(
+    demoResult: String?,
+    onRunDemo: () -> Unit,
+    onContinue: () -> Unit
+) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(
             Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(24.dp))
@@ -222,6 +229,16 @@ private fun WelcomeScreen(onContinue: () -> Unit) {
                 NoteLine("•", "Provide your own legally obtained PS2 BIOS file.")
                 NoteLine("•", "Use game images from discs you own and have the right to use.")
                 NoteLine("•", "Compatibility and performance vary by device and game.")
+            }
+        }
+        Surface(color = PanelAlt, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("RUST CORE SELF-TEST", fontSize = 9.sp, color = Cyan, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+                Text("Runs two synthetic instructions through the native Rust CPU interpreter. This does not boot a PS2 game.", fontSize = 11.sp, lineHeight = 16.sp, color = Muted)
+                OutlinedButton(onClick = onRunDemo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("Run Rust CPU demo", color = Cyan, fontSize = 12.sp)
+                }
+                if (demoResult != null) Text(demoResult, color = if (demoResult.startsWith("Rust CPU demo passed")) Green else Amber, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
         Spacer(Modifier.weight(1f))
