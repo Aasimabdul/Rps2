@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,16 +69,17 @@ private fun RustPs2App() {
     var games by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var selectedGame by remember { mutableStateOf<DocumentFile?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 // Persist permission so the folder can be used after the app restarts.
-                androidx.activity.compose.LocalActivity.current?.contentResolver?.takePersistableUriPermission(uri, flags)
+                context.contentResolver.takePersistableUriPermission(uri, flags)
             } catch (_: Exception) { }
             biosUri = uri
-            val root = DocumentFile.fromTreeUri(androidx.activity.compose.LocalActivity.current!!, uri)
+            val root = DocumentFile.fromTreeUri(context, uri)
             val found = root?.listFiles()?.filter { it.isFile && it.name?.substringAfterLast('.', "")?.lowercase() in setOf("bin", "rom", "img") }.orEmpty()
             biosFiles = found
             biosMessage = if (found.isNotEmpty()) {
@@ -123,6 +125,7 @@ private fun RustPs2App() {
                 StatusHeader()
                 BrandHeader()
                 StepProgress(active = when (page) { SetupPage.Welcome -> 0; SetupPage.Bios -> 1; SetupPage.Games -> 2 })
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (page) {
                     SetupPage.Welcome -> WelcomeScreen(
                         onContinue = { page = SetupPage.Bios }
@@ -144,6 +147,7 @@ private fun RustPs2App() {
                         onSelectGame = { selectedGame = it; notice = "Game selected. The emulator execution engine is not implemented yet, so this build cannot boot games." },
                         onBack = { page = SetupPage.Bios }
                     )
+                }
                 }
             }
         }
