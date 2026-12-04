@@ -20,7 +20,7 @@ This starter repository contains a small deterministic MIPS-style interpreter pr
 ## Workspace
 
 - `crates/ps2-core`: early CPU/interpreter prototype.
-- `apps/android`: planned Android shell and build integration.
+- `apps/android`: early Kotlin/Jetpack Compose onboarding UI with BIOS and game-folder selection. See [`apps/android/README.md`](apps/android/README.md).
 - `benchmarks`: benchmark protocol and report template.
 - `docs`: milestones, architecture and licensing notes.
 
@@ -30,7 +30,7 @@ Install Rust stable, then run `cargo test --workspace` and `cargo test -p ps2-co
 
 ## Android status
 
-Android packaging is not wired up in this initial scaffold. Once the core and UI are implemented, configure Android Studio SDK/NDK, install the `aarch64-linux-android` Rust target and use `cargo-ndk` to package the native library. See `docs/ANDROID_BUILD.md`.
+The Android shell now has a minimal three-step UI (welcome notes → BIOS folder selection → game library listing). It is not yet connected to the Rust core and cannot boot games. Android Gradle build and on-device behavior have not been verified in this environment. See [`apps/android/README.md`](apps/android/README.md) and [`docs/ANDROID_BUILD.md`](docs/ANDROID_BUILD.md).
 
 ## License
 
