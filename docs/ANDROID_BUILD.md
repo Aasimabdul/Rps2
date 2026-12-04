@@ -1,17 +1,35 @@
 # Android build notes
 
-The Android app shell is not implemented in this starter.
+The Android app shell lives in `apps/android` and uses Kotlin, Jetpack Compose, and the Android Storage Access Framework for user-selected folders.
 
-## Prerequisites
+## Local build
 
-- Android Studio
-- Android SDK and Android NDK
-- Rust stable
-- `aarch64-linux-android` target
-- `cargo-ndk`
-- Gradle wrapper in the future Android app project
+Requirements:
 
-## Rust target setup
+- JDK 17
+- Android SDK Platform 35 and Build Tools 35.0.0
+- Gradle 8.9 (compatible with Android Gradle Plugin 8.7.3)
+
+From the repository root:
+
+```sh
+cd apps/android
+gradle --no-daemon assembleDebug
+```
+
+The debug APK should be created at:
+
+```
+apps/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The repository's GitHub Actions workflow at `.github/workflows/android-build.yml` runs this build for Android-project changes and uploads the APK as a workflow artifact. A workflow definition being committed does not itself mean the build has passed; check the Actions run for the actual result.
+
+## Rust native integration (not implemented yet)
+
+The current Android app does not load a Rust native library. Before Rust can be called from Android, the project needs a deliberate FFI boundary, an Android-targeted Rust library, and packaging for each supported ABI.
+
+A likely first target is `arm64-v8a`:
 
 ```sh
 rustup target add aarch64-linux-android
@@ -20,4 +38,4 @@ cargo test --workspace
 cargo ndk -t arm64-v8a build --release
 ```
 
-Before native packaging can work, add a `cdylib` crate, JNI/FFI entry points, Android Gradle project, manifest, and appropriate `jniLibs/arm64-v8a` integration. Do not mark an Android APK as built until an actual device/emulator build succeeds.
+Those commands are a future integration checklist, not a claim that the native Android library currently builds. Do not mark an APK or Rust integration as verified until the corresponding CI job or local/device build actually succeeds.
