@@ -17,6 +17,15 @@ internal object NativeCore {
             .getOrElse { "Native Rust bridge unavailable" }
     }
 
+    fun runSyntheticDemo(): String {
+        if (!libraryLoaded) return "Native Rust bridge not packaged; synthetic CPU demo unavailable."
+        return runCatching { nativeRunSyntheticDemo() }
+            .getOrElse { "Rust CPU demo unavailable: ${it.message ?: "native call failed"}" }
+    }
+
     @JvmStatic
     private external fun nativeCoreStatus(): String
+
+    @JvmStatic
+    private external fun nativeRunSyntheticDemo(): String
 }
