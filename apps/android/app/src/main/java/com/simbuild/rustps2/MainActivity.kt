@@ -19,7 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Info
@@ -49,7 +54,7 @@ private val Stroke = Color(0xFF243247)
 private val Green = Color(0xFF83F0B5)
 private val Amber = Color(0xFFFFC76B)
 
-private enum class SetupPage { Welcome, Bios, Games }
+private enum class SetupPage { Welcome, Bios, Games, Home }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +77,8 @@ private fun RustPs2App() {
     var selectedGame by remember { mutableStateOf<DocumentFile?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var demoResult by remember { mutableStateOf<String?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -109,6 +116,22 @@ private fun RustPs2App() {
         }
     }
 
+    val singleGamePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase().orEmpty()
+            if (ext !in setOf("iso", "chd", "cso", "zso")) {
+                notice = "Unsupported file type. Choose an .iso, .chd, .cso or .zso game image."
+            } else {
+                try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                val picked = DocumentFile.fromSingleUri(context, uri)
+                if (picked != null && games.none { it.uri == picked.uri }) games = (games + picked).sortedBy { it.name?.lowercase() }
+                selectedGame = picked
+                notice = "Game file added. The PS2 game-boot engine is not implemented in this prototype."
+                page = SetupPage.Home
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Cyan,
@@ -125,9 +148,29 @@ private fun RustPs2App() {
                     .padding(horizontal = 22.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                StatusHeader(coreStatus = NativeCore.status())
-                BrandHeader()
-                StepProgress(active = when (page) { SetupPage.Welcome -> 0; SetupPage.Bios -> 1; SetupPage.Games -> 2 })
+                if (page == SetupPage.Home) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = PrimaryText) }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("BIOS setup") }, leadingIcon = { Icon(Icons.Default.Memory, contentDescription = null) }, onClick = { menuExpanded = false; page = SetupPage.Bios })
+                                DropdownMenuItem(text = { Text("Boot BIOS") }, leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }, onClick = { menuExpanded = false; notice = "BIOS boot is unavailable: the PS2 system boot sequence and hardware emulation are not implemented." })
+                                DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }, onClick = { menuExpanded = false; settingsOpen = true })
+                                DropdownMenuItem(text = { Text("Add game folder") }, leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) }, onClick = { menuExpanded = false; gamePicker.launch(null) })
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("RustPS2", fontSize = 20.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+                            Text("GAME LIBRARY", fontSize = 9.sp, color = Muted, letterSpacing = 1.4.sp)
+                        }
+                        IconButton(onClick = { singleGamePicker.launch(arrayOf("*/*")) }) { Icon(Icons.Default.Add, contentDescription = "Add game", tint = Cyan, modifier = Modifier.size(28.dp)) }
+                    }
+                    StatusHeader(coreStatus = NativeCore.status())
+                } else {
+                    StatusHeader(coreStatus = NativeCore.status())
+                    BrandHeader()
+                    StepProgress(active = when (page) { SetupPage.Welcome -> 0; SetupPage.Bios -> 1; SetupPage.Games -> 2; SetupPage.Home -> 2 })
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (page) {
                     SetupPage.Welcome -> WelcomeScreen(
@@ -149,12 +192,104 @@ private fun RustPs2App() {
                         hasFolder = gameUri != null,
                         notice = notice,
                         onPickFolder = { gamePicker.launch(null) },
-                        onSelectGame = { selectedGame = it; notice = "Game selected. The emulator execution engine is not implemented yet, so this build cannot boot games." },
-                        onBack = { page = SetupPage.Bios }
+                        onSelectGame = { selectedGame = it; notice = "Game selected. The PS2 game-boot engine is not implemented yet." },
+                        onBack = { page = SetupPage.Bios },
+                        onSkip = { page = SetupPage.Home }
+                    )
+                    SetupPage.Home -> HomeScreen(
+                        games = games,
+                        selectedGame = selectedGame,
+                        notice = notice,
+                        onAddGame = { singleGamePicker.launch(arrayOf("*/*")) },
+                        onAddFolder = { gamePicker.launch(null) },
+                        onSelectGame = { selectedGame = it; notice = null },
+                        onBootGame = { game ->
+                            selectedGame = game
+                            notice = "Cannot boot ${game.name ?: "this game"} yet. The Rust core does not implement the PS2 boot sequence, IOP, VU, GS renderer, or full Emotion Engine."
+                        }
                     )
                 }
                 }
+                if (settingsOpen) {
+                    AlertDialog(
+                        onDismissRequest = { settingsOpen = false },
+                        title = { Text("RustPS2 settings") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("BIOS folder: ${if (biosUri != null) "selected" else "not selected"}")
+                                Text("Renderer: unavailable — no PS2 graphics backend is implemented.")
+                                Text("Audio: unavailable — SPU2 emulation is not implemented.")
+                                Text("Game boot: unavailable — the current core is a prototype.")
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { settingsOpen = false; page = SetupPage.Bios }) { Text("BIOS setup") } },
+                        dismissButton = { TextButton(onClick = { settingsOpen = false }) { Text("Close") } }
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    games: List<DocumentFile>,
+    selectedGame: DocumentFile?,
+    notice: String?,
+    onAddGame: () -> Unit,
+    onAddFolder: () -> Unit,
+    onSelectGame: (DocumentFile) -> Unit,
+    onBootGame: (DocumentFile) -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Your library", fontSize = 27.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+        Text("Tap + to add a game file, or scan a folder. Game boot is not available until the real PS2 core is implemented.", fontSize = 12.sp, lineHeight = 18.sp, color = Muted)
+        if (notice != null) {
+            Surface(color = PanelAlt, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Amber)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = Amber, modifier = Modifier.size(18.dp))
+                    Text(notice, color = PrimaryText, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+        if (games.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.Gamepad, contentDescription = null, tint = Cyan, modifier = Modifier.size(48.dp))
+                    Text("No games added", fontSize = 19.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+                    Text("Tap + to pick a game image, or add a folder.", fontSize = 12.sp, color = Muted)
+                    PrimaryButton("Add game", onAddGame)
+                    SecondaryButton("Add game folder", onAddFolder)
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                SectionLabel("${games.size} GAME FILE(S)")
+                TextButton(onClick = onAddFolder) { Text("Scan folder", color = Cyan) }
+            }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(games, key = { it.uri.toString() }) { game ->
+                    val chosen = selectedGame?.uri == game.uri
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { onSelectGame(game) },
+                        color = if (chosen) Color(0xFF122A36) else Panel,
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (chosen) Cyan else Stroke)
+                    ) {
+                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17283A)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Gamepad, contentDescription = null, tint = Cyan, modifier = Modifier.size(23.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(game.name ?: "Unnamed game", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Detected file · boot not implemented", color = Muted, fontSize = 10.sp)
+                            }
+                            IconButton(onClick = { onBootGame(game) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Boot game", tint = Amber) }
+                        }
+                    }
+                }
+            }
+            PrimaryButton("Boot selected game", onClick = { selectedGame?.let(onBootGame) }, enabled = selectedGame != null)
         }
     }
 }
@@ -310,7 +445,8 @@ private fun GamesScreen(
     notice: String?,
     onPickFolder: () -> Unit,
     onSelectGame: (DocumentFile) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSkip: () -> Unit
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -376,6 +512,7 @@ private fun GamesScreen(
             }
         }
         PrimaryButton(if (games.isEmpty()) "Add game folder" else "Add / change game folder", onPickFolder)
+        SecondaryButton("Skip for now", onSkip)
         SecondaryButton("Back to BIOS setup", onBack)
     }
 }
