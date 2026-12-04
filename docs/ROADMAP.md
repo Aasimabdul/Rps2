@@ -2,7 +2,7 @@
 
 - [x] Workspace and documentation scaffold
 - [x] Synthetic memory abstraction and tests
-- [ ] Tiny MIPS-like interpreter subset and tests
+- [x] Tiny MIPS-like interpreter subset and tests
 - [ ] Correct branch delay slots, exceptions and full ISA semantics
 - [ ] PS2 Emotion Engine and IOP models
 - [ ] COP0, FPU, vector units and hardware timing
