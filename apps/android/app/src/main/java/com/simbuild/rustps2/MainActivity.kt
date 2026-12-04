@@ -1,0 +1,386 @@
+package com.simbuild.rustps2
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.documentfile.provider.DocumentFile
+
+private val Ink = Color(0xFF080D18)
+private val Panel = Color(0xFF111A2A)
+private val PanelAlt = Color(0xFF0D1524)
+private val Cyan = Color(0xFF43E7F5)
+private val PrimaryText = Color(0xFFF3F7FF)
+private val Muted = Color(0xFF91A0B8)
+private val Stroke = Color(0xFF243247)
+private val Green = Color(0xFF83F0B5)
+private val Amber = Color(0xFFFFC76B)
+
+private enum class SetupPage { Welcome, Bios, Games }
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(8, 13, 24)
+        window.navigationBarColor = android.graphics.Color.rgb(8, 13, 24)
+        window.decorView.systemUiVisibility = 0
+        setContent { RustPs2App() }
+    }
+}
+
+@Composable
+private fun RustPs2App() {
+    var page by remember { mutableStateOf(SetupPage.Welcome) }
+    var biosUri by remember { mutableStateOf<Uri?>(null) }
+    var biosFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var biosMessage by remember { mutableStateOf("No BIOS folder selected") }
+    var gameUri by remember { mutableStateOf<Uri?>(null) }
+    var games by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var selectedGame by remember { mutableStateOf<DocumentFile?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                // Persist permission so the folder can be used after the app restarts.
+                androidx.activity.compose.LocalActivity.current?.contentResolver?.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) { }
+            biosUri = uri
+            val root = DocumentFile.fromTreeUri(androidx.activity.compose.LocalActivity.current!!, uri)
+            val found = root?.listFiles()?.filter { it.isFile && it.name?.substringAfterLast('.', "")?.lowercase() in setOf("bin", "rom", "img") }.orEmpty()
+            biosFiles = found
+            biosMessage = if (found.isNotEmpty()) {
+                "Found ${found.size} possible BIOS file(s). File format and compatibility still need verification."
+            } else {
+                "Folder selected, but no .bin, .rom or .img file was found at its top level."
+            }
+        }
+    }
+
+    val gamePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                androidx.activity.compose.LocalActivity.current?.contentResolver?.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) { }
+            gameUri = uri
+            val root = DocumentFile.fromTreeUri(androidx.activity.compose.LocalActivity.current!!, uri)
+            games = root?.listFiles()?.filter {
+                it.isFile && it.name?.substringAfterLast('.', "")?.lowercase() in setOf("iso", "chd", "cso", "zso")
+            }?.sortedBy { it.name?.lowercase() }.orEmpty()
+            selectedGame = null
+            notice = if (games.isEmpty()) "No .iso, .chd, .cso or .zso files found at the selected folder's top level." else null
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Cyan,
+            onPrimary = Ink,
+            background = Ink,
+            surface = Panel,
+            onSurface = PrimaryText,
+            secondary = Muted
+        )
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+            Column(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                StatusHeader()
+                BrandHeader()
+                StepProgress(active = when (page) { SetupPage.Welcome -> 0; SetupPage.Bios -> 1; SetupPage.Games -> 2 })
+                when (page) {
+                    SetupPage.Welcome -> WelcomeScreen(
+                        onContinue = { page = SetupPage.Bios }
+                    )
+                    SetupPage.Bios -> BiosScreen(
+                        message = biosMessage,
+                        selected = biosUri != null,
+                        hasCandidate = biosFiles.isNotEmpty(),
+                        onPick = { biosPicker.launch(null) },
+                        onBack = { page = SetupPage.Welcome },
+                        onContinue = { page = SetupPage.Games }
+                    )
+                    SetupPage.Games -> GamesScreen(
+                        games = games,
+                        selectedGame = selectedGame,
+                        hasFolder = gameUri != null,
+                        notice = notice,
+                        onPickFolder = { gamePicker.launch(null) },
+                        onSelectGame = { selectedGame = it; notice = "Game selected. The emulator execution engine is not implemented yet, so this build cannot boot games." },
+                        onBack = { page = SetupPage.Bios }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusHeader() {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("9:41", fontSize = 12.sp, color = PrimaryText, fontWeight = FontWeight.Medium)
+        Text("RUST BUILD  ·  PREVIEW", fontSize = 9.sp, color = Muted, letterSpacing = 1.1.sp)
+    }
+}
+
+@Composable
+private fun BrandHeader() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Box(
+            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Cyan),
+            contentAlignment = Alignment.Center
+        ) { Text("R", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Black) }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("RustPS2", fontSize = 19.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+            Text("PLAY YOUR CLASSICS", fontSize = 9.sp, color = Muted, letterSpacing = 1.4.sp)
+        }
+    }
+}
+
+@Composable
+private fun StepProgress(active: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) { index ->
+            Box(
+                Modifier.width(if (index == active) 30.dp else 8.dp).height(5.dp)
+                    .clip(CircleShape).background(if (index == active) Cyan else Stroke)
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text("STEP ${active + 1} OF 3", fontSize = 9.sp, color = Muted, letterSpacing = 1.sp)
+    }
+}
+
+@Composable
+private fun WelcomeScreen(onContinue: () -> Unit) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF0D1E30)).border(1.dp, Color(0xFF17344A), RoundedCornerShape(24.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PS2", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Cyan, letterSpacing = 2.sp)
+                Text("CLASSICS, REIMAGINED", fontSize = 9.sp, color = Muted, letterSpacing = 2.sp)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Your games. Your way.", fontSize = 27.sp, lineHeight = 32.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+            Text("A lightweight, Rust-powered PS2 emulator project for Android.", fontSize = 14.sp, lineHeight = 21.sp, color = Muted)
+        }
+        Surface(color = PanelAlt, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                SectionLabel("BEFORE YOU BEGIN")
+                NoteLine("•", "Provide your own legally obtained PS2 BIOS file.")
+                NoteLine("•", "Use game images from discs you own and have the right to use.")
+                NoteLine("•", "Compatibility and performance vary by device and game.")
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        PrimaryButton("I understand · Continue", onContinue)
+        Text("No BIOS files or games are included.", fontSize = 10.sp, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun BiosScreen(
+    message: String,
+    selected: Boolean,
+    hasCandidate: Boolean,
+    onPick: () -> Unit,
+    onBack: () -> Unit,
+    onContinue: () -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Set up your BIOS", fontSize = 27.sp, lineHeight = 32.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+            Text("Choose the folder containing your own PS2 BIOS files. Folder access uses Android’s system picker.", fontSize = 14.sp, lineHeight = 21.sp, color = Muted)
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onPick),
+            color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (hasCandidate) Color(0xFF285B4C) else Stroke)
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Cyan, modifier = Modifier.size(26.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (selected) "BIOS folder selected" else "Choose BIOS folder", color = PrimaryText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(if (selected) message else "Tap to browse device storage", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                Text("›", color = Muted, fontSize = 26.sp)
+            }
+        }
+        Surface(color = PanelAlt, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionLabel("BIOS CHECK")
+                NoteLine(if (hasCandidate) "✓" else "i", if (hasCandidate) "Potential BIOS file detected" else "Look for a BIOS image such as a .bin file")
+                HorizontalDivider(color = Stroke)
+                NoteLine("✓", "Folder access is granted by Android; no broad storage permission is requested.")
+                if (selected && !hasCandidate) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.WarningAmber, contentDescription = null, tint = Amber, modifier = Modifier.size(18.dp))
+                        Text("Select the folder where the BIOS file itself is located. This check only detects file extensions; it does not verify BIOS authenticity or compatibility.", color = Amber, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        PrimaryButton("Choose BIOS folder", onPick)
+        PrimaryButton("Continue to games", onContinue, enabled = hasCandidate)
+        SecondaryButton("Back", onBack)
+    }
+}
+
+@Composable
+private fun GamesScreen(
+    games: List<DocumentFile>,
+    selectedGame: DocumentFile?,
+    hasFolder: Boolean,
+    notice: String?,
+    onPickFolder: () -> Unit,
+    onSelectGame: (DocumentFile) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Your game library", fontSize = 27.sp, lineHeight = 32.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+            Text("Choose a folder with your own game images. Files are listed locally.", fontSize = 13.sp, lineHeight = 19.sp, color = Muted)
+        }
+        Surface(color = PanelAlt, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SectionLabel("YOUR FILES")
+                    Text("${games.size} game file(s) found", fontSize = 14.sp, color = PrimaryText, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onPickFolder) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (hasFolder) "Rescan" else "Add folder", color = Cyan)
+                }
+            }
+        }
+        if (games.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(PanelAlt)
+                        .border(1.dp, Stroke, RoundedCornerShape(20.dp)).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.Gamepad, contentDescription = null, tint = Cyan, modifier = Modifier.size(36.dp))
+                    Text("No games yet", fontSize = 18.sp, color = PrimaryText, fontWeight = FontWeight.Bold)
+                    Text("Add a folder containing .iso, .chd, .cso or .zso files.", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+                    if (notice != null) Text(notice, fontSize = 11.sp, color = Amber, lineHeight = 16.sp)
+                }
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(games, key = { it.uri.toString() }) { game ->
+                    val isSelected = selectedGame?.uri == game.uri
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { onSelectGame(game) },
+                        color = if (isSelected) Color(0xFF122A36) else Panel,
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) Cyan else Stroke)
+                    ) {
+                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17283A)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Storage, contentDescription = null, tint = Cyan, modifier = Modifier.size(23.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(game.name ?: "Unnamed game", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${game.name?.substringAfterLast('.', "FILE")?.uppercase() ?: "FILE"} · Local file", color = Muted, fontSize = 10.sp)
+                            }
+                            if (isSelected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Cyan)
+                        }
+                    }
+                }
+            }
+        }
+        if (selectedGame != null) {
+            Surface(color = PanelAlt, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = Amber, modifier = Modifier.size(18.dp))
+                    Text("Selected: ${selectedGame.name}. The emulator execution engine is not implemented yet; this prototype cannot boot games.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+        PrimaryButton(if (games.isEmpty()) "Add game folder" else "Add / change game folder", onPickFolder)
+        SecondaryButton("Back to BIOS setup", onBack)
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, fontSize = 9.sp, color = Muted, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+}
+
+@Composable
+private fun NoteLine(bullet: String, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Text(bullet, color = if (bullet == "✓") Green else Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = PrimaryText, fontSize = 12.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun PrimaryButton(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Ink, disabledContainerColor = Color(0xFF263546), disabledContentColor = Muted),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SecondaryButton(label: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(15.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Stroke),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryText)
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp), tint = Muted)
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 13.sp)
+    }
+}
