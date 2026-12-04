@@ -1,0 +1,10 @@
+[package]
+name = "ps2-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Early synthetic MIPS-style interpreter prototype for RustPS2"
+
+[lib]
+name = "ps2_core"
+path = "src/lib.rs"
