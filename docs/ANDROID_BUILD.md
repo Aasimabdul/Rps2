@@ -1,8 +1,8 @@
 # Android build notes
 
-The Android app shell lives in `apps/android` and uses Kotlin, Jetpack Compose, and the Android Storage Access Framework for user-selected folders.
+The Android app shell lives in `apps/android` and uses Kotlin, Jetpack Compose, and the Android Storage Access Framework for user-selected folders. A minimal JNI crate, `crates/ps2-android`, now exposes a capability-status string from `ps2-core`; it is diagnostic only and cannot execute games.
 
-## Local build
+## Local UI-only build
 
 Requirements:
 
@@ -17,25 +17,23 @@ cd apps/android
 gradle --no-daemon assembleDebug
 ```
 
-The debug APK should be created at:
+Without a packaged native library, the UI remains usable and displays that the native bridge is not packaged.
 
-```
-apps/android/app/build/outputs/apk/debug/app-debug.apk
-```
+## Build with Rust JNI bridge
 
-The repository's GitHub Actions workflow at `.github/workflows/android-build.yml` runs this build for Android-project changes and uploads the APK as a workflow artifact. A workflow definition being committed does not itself mean the build has passed; check the Actions run for the actual result.
-
-## Rust native integration (not implemented yet)
-
-The current Android app does not load a Rust native library. Before Rust can be called from Android, the project needs a deliberate FFI boundary, an Android-targeted Rust library, and packaging for each supported ABI.
-
-A likely first target is `arm64-v8a`:
+Requirements: Rust stable, Android NDK, `aarch64-linux-android` Rust target, and `cargo-ndk`.
 
 ```sh
 rustup target add aarch64-linux-android
-cargo install cargo-ndk
+cargo install cargo-ndk --locked
 cargo test --workspace
-cargo ndk -t arm64-v8a build --release
+cargo ndk -t arm64-v8a -o apps/android/app/src/main/jniLibs build --release -p ps2-android
+cd apps/android
+gradle --no-daemon assembleDebug
 ```
 
-Those commands are a future integration checklist, not a claim that the native Android library currently builds. Do not mark an APK or Rust integration as verified until the corresponding CI job or local/device build actually succeeds.
+The Android CI workflow at `.github/workflows/android-build.yml` performs the native ARM64 build, Rust workspace tests, APK assembly, and artifact upload. A workflow definition being committed does not mean it has passed; inspect the actual run before treating an APK as verified.
+
+## Scope and limitations
+
+The JNI boundary currently exports only a capability summary. It does not expose CPU stepping, load BIOS images, boot games, or implement PS2 hardware. Further native APIs should be small, deterministic, tested, and explicit about unsupported behavior. Never claim game compatibility until the required hardware subsystems and real-game tests exist.
