@@ -71,8 +71,8 @@ impl EeCpu {
                 0x03 => self.write_gpr(rd, (((self.gpr[rt] as u32 as i32) >> shift) as i64) as u64),
                 0x08 => self.pending_branch = Some(self.gpr[rs] as u32),
                 0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4) as u64); self.pending_branch = Some(self.gpr[rs] as u32); },
-                0x20 | 0x21 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64),
-                0x22 | 0x23 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_sub(self.gpr[rt] as u32)) as i32 as i64 as u64),
+                0x21 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64),
+                0x23 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_sub(self.gpr[rt] as u32)) as i32 as i64 as u64),
                 0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
                 0x25 => self.write_gpr(rd, self.gpr[rs] | self.gpr[rt]),
                 0x26 => self.write_gpr(rd, self.gpr[rs] ^ self.gpr[rt]),
@@ -110,8 +110,7 @@ impl EeCpu {
                 if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
             }
             0x08 | 0x09 => self.write_gpr(rt, ((self.gpr[rs] as u32).wrapping_add(signed_immediate as u32)) as i32 as i64 as u64),
-            0x18 | 0x19 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
-            0x1c => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)), 
+            0x19 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(rt, ((self.gpr[rs] as i64) < (signed_immediate as i64)) as u64),
             0x0b => self.write_gpr(rt, (self.gpr[rs] < signed_immediate) as u64),
             0x0c => self.write_gpr(rt, self.gpr[rs] & immediate as u64),
