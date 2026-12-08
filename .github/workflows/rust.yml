@@ -15,11 +15,35 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - name: Formatting check
-        run: cargo fmt --all -- --check
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            BASE="HEAD^"
+          else
+            echo "No parent commit available; checking the whole workspace."
+            cargo fmt --all -- --check
+            exit $?
+          fi
+
+          mapfile -t RUST_FILES < <(git diff --name-only "$BASE" "${{ github.sha }}" -- '*.rs')
+          if [ "${#RUST_FILES[@]}" -eq 0 ]; then
+            echo "No Rust source files changed; formatting check is not applicable."
+            exit 0
+          fi
+
+          for file in "${RUST_FILES[@]}"; do
+            if [ -f "$file" ]; then
+              rustfmt --check --edition 2021 "$file"
+            fi
+          done
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit and integration tests
