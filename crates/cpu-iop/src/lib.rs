@@ -18,14 +18,23 @@ impl std::error::Error for IopError {}
 
 /// Memory interface consumed by the IOP interpreter.
 pub trait IopMemory {
+    fn read_u8(&self, address: u32) -> Result<u8, IopError>;
+    fn read_u16(&self, address: u32) -> Result<u16, IopError>;
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), IopError>;
     fn read_u32(&self, address: u32) -> Result<u32, IopError>;
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError>;
 }
 impl IopMemory for MemoryRegion {
+    fn read_u8(&self, address: u32) -> Result<u8, IopError> { MemoryRegion::read_u8(self, address).map_err(IopError::Memory) }
+    fn read_u16(&self, address: u32) -> Result<u16, IopError> { MemoryRegion::read_u16(self, address).map_err(IopError::Memory) }
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), IopError> { MemoryRegion::write_u16(self, address, value).map_err(IopError::Memory) }
     fn read_u32(&self, address: u32) -> Result<u32, IopError> { MemoryRegion::read_u32(self, address).map_err(IopError::Memory) }
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError> { MemoryRegion::write_u32(self, address, value).map_err(IopError::Memory) }
 }
 impl IopMemory for ps2_bus::Ps2Bus {
+    fn read_u8(&self, address: u32) -> Result<u8, IopError> { self.read_iop_u8(address).map_err(|e| IopError::Bus(e.to_string())) }
+    fn read_u16(&self, address: u32) -> Result<u16, IopError> { self.read_iop_u16(address).map_err(|e| IopError::Bus(e.to_string())) }
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), IopError> { self.write_iop_u16(address, value).map_err(|e| IopError::Bus(e.to_string())) }
     fn read_u32(&self, address: u32) -> Result<u32, IopError> { self.read_iop_u32(address).map_err(|e| IopError::Bus(e.to_string())) }
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError> { self.write_iop_u32(address, value).map_err(|e| IopError::Bus(e.to_string())) }
 }
@@ -101,6 +110,9 @@ impl IopCpu {
             0x0d => self.write_gpr(rt, self.gpr[rs] | immediate as u32),
             0x0e => self.write_gpr(rt, self.gpr[rs] ^ immediate as u32),
             0x0f => self.write_gpr(rt, (immediate as u32) << 16),
+            0x21 => { let address = self.gpr[rs].wrapping_add(signed_immediate); self.write_gpr(rt, IopMemory::read_u16(ram, address)? as i16 as i32 as u32); }
+            0x25 => { let address = self.gpr[rs].wrapping_add(signed_immediate); self.write_gpr(rt, IopMemory::read_u16(ram, address)? as u32); }
+            0x29 => { let address = self.gpr[rs].wrapping_add(signed_immediate); IopMemory::write_u16(ram, address, self.gpr[rt] as u16)?; }
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) ;
                 self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
@@ -185,6 +197,15 @@ mod tests {
         assert_eq!(cpu.pending_branch, Some(12));
     }
 
+    #[test]
+    fn halfword_loads_sign_extend_zero_extend_and_store() {
+        let mut ram = MemoryRegion::new(128); ram.write_u16(64, 0x8001).unwrap();
+        ram.write_u32(0, (0x21 << 26) | (1 << 16) | 64).unwrap(); ram.write_u32(4, (0x25 << 26) | (2 << 16) | 64).unwrap();
+        ram.write_u32(8, (0x29 << 26) | (4 << 16) | 66).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() }; cpu.step(&mut ram).unwrap(); assert_eq!(cpu.gpr[1], (-32767i32) as u32);
+        cpu.step(&mut ram).unwrap(); assert_eq!(cpu.gpr[2], 0x8001); cpu.gpr[4] = 0x1234_5678;
+        cpu.step(&mut ram).unwrap(); assert_eq!(ram.read_u16(66).unwrap(), 0x5678);
+    }
     #[test]
     fn store_then_load_word() {
         let mut ram = MemoryRegion::new(128);

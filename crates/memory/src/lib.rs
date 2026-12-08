@@ -99,6 +99,11 @@ impl BiosRom {
     pub fn load(path: impl AsRef<Path>) -> io::Result<Self> { Self::from_bytes(fs::read(path)?) }
     pub fn len(&self) -> usize { self.bytes.len() }
     pub fn is_empty(&self) -> bool { self.bytes.is_empty() }
+    pub fn read_u16(&self, offset: u32) -> Result<u16, MemoryError> {
+        if offset & 1 != 0 { return Err(MemoryError::UnalignedHalfword { address: offset }); }
+        let start=offset as usize; let end=start.checked_add(2).ok_or(MemoryError::OutOfBounds{address:offset,size:2,region_size:self.len()})?;
+        let bytes=self.bytes.get(start..end).ok_or(MemoryError::OutOfBounds{address:offset,size:2,region_size:self.len()})?; Ok(u16::from_le_bytes([bytes[0],bytes[1]]))
+    }
     pub fn read_u32(&self, offset: u32) -> Result<u32, MemoryError> {
         if offset & 3 != 0 { return Err(MemoryError::Unaligned { address: offset }); }
         let start = offset as usize;

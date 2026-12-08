@@ -77,6 +77,15 @@ fn ee_ram_offset(address: u32) -> Option<u32> {
 }
 
 impl Ps2Bus {
+    pub fn read_ee_u8(&self, address: u32) -> Result<u8, BusError> {
+        let a=ee_physical_address(address); if let Some(p)=ee_ram_offset(a){return Ok(self.memory.ee_ram.read_u8(p)?)} if a>=EE_SCRATCHPAD_BASE && a-EE_SCRATCHPAD_BASE<EE_SCRATCHPAD_SIZE as u32{return Ok(self.memory.ee_scratchpad.read_u8(a-EE_SCRATCHPAD_BASE)?)} Err(BusError::UnmappedAddress(a))
+    }
+    pub fn read_ee_u16(&self, address: u32) -> Result<u16, BusError> {
+        let a=ee_physical_address(address); if a>=EE_BIOS_BASE && a-EE_BIOS_BASE<0x0040_0000{return Ok(self.memory.bios_rom.read_u16(a-EE_BIOS_BASE)?)} if let Some(p)=ee_ram_offset(a){return Ok(self.memory.ee_ram.read_u16(p)?)} if a>=EE_SCRATCHPAD_BASE && a-EE_SCRATCHPAD_BASE<EE_SCRATCHPAD_SIZE as u32{return Ok(self.memory.ee_scratchpad.read_u16(a-EE_SCRATCHPAD_BASE)?)} Err(BusError::UnmappedAddress(a))
+    }
+    pub fn write_ee_u16(&mut self, address: u32, value: u16) -> Result<(), BusError> {
+        let a=ee_physical_address(address); if a>=EE_BIOS_BASE && a-EE_BIOS_BASE<0x0040_0000{return Err(BusError::Memory(MemoryError::ReadOnly))} if let Some(p)=ee_ram_offset(a){return Ok(self.memory.ee_ram.write_u16(p,value)?)} if a>=EE_SCRATCHPAD_BASE && a-EE_SCRATCHPAD_BASE<EE_SCRATCHPAD_SIZE as u32{return Ok(self.memory.ee_scratchpad.write_u16(a-EE_SCRATCHPAD_BASE,value)?)} Err(BusError::UnmappedAddress(a))
+    }
     pub fn read_ee_u32(&self, address: u32) -> Result<u32, BusError> {
         let address = ee_physical_address(address);
         if (address >= EE_BIOS_BASE) && (address - EE_BIOS_BASE < 0x0040_0000) {
@@ -104,6 +113,9 @@ impl Ps2Bus {
         }
         Err(BusError::UnmappedAddress(address))
     }
+    pub fn read_iop_u8(&self, address: u32) -> Result<u8, BusError> { let p=address&0x1fff_ffff; if p<IOP_RAM_SIZE as u32{return Ok(self.memory.iop_ram.read_u8(p)?)} if address>=IOP_RAM_BASE && address-IOP_RAM_BASE<IOP_RAM_SIZE as u32{return Ok(self.memory.iop_ram.read_u8(address-IOP_RAM_BASE)?)} Err(BusError::UnmappedAddress(address)) }
+    pub fn read_iop_u16(&self, address: u32) -> Result<u16, BusError> { let p=address&0x1fff_ffff; if p<IOP_RAM_SIZE as u32{return Ok(self.memory.iop_ram.read_u16(p)?)} if address>=IOP_RAM_BASE && address-IOP_RAM_BASE<IOP_RAM_SIZE as u32{return Ok(self.memory.iop_ram.read_u16(address-IOP_RAM_BASE)?)} Err(BusError::UnmappedAddress(address)) }
+    pub fn write_iop_u16(&mut self, address: u32, value: u16) -> Result<(), BusError> { let p=address&0x1fff_ffff; if p<IOP_RAM_SIZE as u32{return Ok(self.memory.iop_ram.write_u16(p,value)?)} if address>=IOP_RAM_BASE && address-IOP_RAM_BASE<IOP_RAM_SIZE as u32{return Ok(self.memory.iop_ram.write_u16(address-IOP_RAM_BASE,value)?)} Err(BusError::UnmappedAddress(address)) }
     pub fn read_iop_u32(&self, address: u32) -> Result<u32, BusError> {
         let physical = address & 0x1fff_ffff;
         if physical < IOP_RAM_SIZE as u32 { return Ok(self.memory.iop_ram.read_u32(physical)?); }

@@ -22,14 +22,23 @@ impl std::error::Error for EeError {}
 
 /// Memory interface consumed by the EE interpreter.
 pub trait EeMemory {
+    fn read_u8(&self, address: u32) -> Result<u8, EeError>;
+    fn read_u16(&self, address: u32) -> Result<u16, EeError>;
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), EeError>;
     fn read_u32(&self, address: u32) -> Result<u32, EeError>;
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError>;
 }
 impl EeMemory for MemoryRegion {
+    fn read_u8(&self, address: u32) -> Result<u8, EeError> { MemoryRegion::read_u8(self, address).map_err(EeError::Memory) }
+    fn read_u16(&self, address: u32) -> Result<u16, EeError> { MemoryRegion::read_u16(self, address).map_err(EeError::Memory) }
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), EeError> { MemoryRegion::write_u16(self, address, value).map_err(EeError::Memory) }
     fn read_u32(&self, address: u32) -> Result<u32, EeError> { MemoryRegion::read_u32(self, address).map_err(EeError::Memory) }
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> { MemoryRegion::write_u32(self, address, value).map_err(EeError::Memory) }
 }
 impl EeMemory for ps2_bus::Ps2Bus {
+    fn read_u8(&self, address: u32) -> Result<u8, EeError> { self.read_ee_u8(address).map_err(|e| EeError::Bus(e.to_string())) }
+    fn read_u16(&self, address: u32) -> Result<u16, EeError> { self.read_ee_u16(address).map_err(|e| EeError::Bus(e.to_string())) }
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), EeError> { self.write_ee_u16(address, value).map_err(|e| EeError::Bus(e.to_string())) }
     fn read_u32(&self, address: u32) -> Result<u32, EeError> { self.read_ee_u32(address).map_err(|e| EeError::Bus(e.to_string())) }
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> { self.write_ee_u32(address, value).map_err(|e| EeError::Bus(e.to_string())) }
 }
@@ -116,6 +125,9 @@ impl EeCpu {
             0x0d => self.write_gpr(rt, self.gpr[rs] | immediate as u64),
             0x0e => self.write_gpr(rt, self.gpr[rs] ^ immediate as u64),
             0x0f => self.write_gpr(rt, (immediate as u64) << 16),
+            0x21 => { let address = self.gpr[rs].wrapping_add(signed_immediate) as u32; self.write_gpr(rt, EeMemory::read_u16(ram, address)? as i16 as i64 as u64); }
+            0x25 => { let address = self.gpr[rs].wrapping_add(signed_immediate) as u32; self.write_gpr(rt, EeMemory::read_u16(ram, address)? as u64); }
+            0x29 => { let address = self.gpr[rs].wrapping_add(signed_immediate) as u32; EeMemory::write_u16(ram, address, self.gpr[rt] as u16)?; }
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
                 self.write_gpr(rt, EeMemory::read_u32(ram, address)? as i32 as i64 as u64);
@@ -215,6 +227,16 @@ mod tests {
         assert_eq!(cpu.pending_branch, Some(12));
     }
 
+    #[test]
+    fn halfword_loads_sign_extend_zero_extend_and_store() {
+        let mut ram = MemoryRegion::new(128); ram.write_u16(64, 0x8001).unwrap();
+        ram.write_u32(0, (0x21 << 26) | (1 << 16) | 64).unwrap();
+        ram.write_u32(4, (0x25 << 26) | (2 << 16) | 64).unwrap();
+        ram.write_u32(8, (0x29 << 26) | (4 << 16) | 66).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() }; cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[1], (-32767i64) as u64); cpu.step(&mut ram).unwrap(); assert_eq!(cpu.gpr[2], 0x8001);
+        cpu.gpr[4] = 0x1234_5678; cpu.step(&mut ram).unwrap(); assert_eq!(ram.read_u16(66).unwrap(), 0x5678);
+    }
     #[test]
     fn unsupported_instruction_is_reported() {
         let mut ram = MemoryRegion::new(16);
