@@ -28,7 +28,7 @@ pub extern "system" fn Java_com_simbuild_rustps2_NativeCore_nativeCoreStatus(
 /// can be called through JNI. This is a development diagnostic, not a PS2 boot.
 #[no_mangle]
 pub extern "system" fn Java_com_simbuild_rustps2_NativeCore_nativeRunSyntheticDemo(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
 ) -> jstring {
     use ps2_core::{Cpu, Memory, StepOutcome};
