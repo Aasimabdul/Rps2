@@ -304,10 +304,10 @@ mod tests {
     #[test]
     fn byte_and_halfword_load_store_sign_extension() {
         let mut ram = MemoryRegion::new(32);
-        // sb $t0,1($zero); lb $t1,1($zero); lbu $t2,1($zero)
-        ram.write_u32(0, (0x28 << 26) | (8 << 16) | 9).unwrap();
-        ram.write_u32(4, (0x20 << 26) | (9 << 16) | 9).unwrap();
-        ram.write_u32(8, (0x24 << 26) | (10 << 16) | 9).unwrap();
+        // sb $t0,16($zero); lb $t1,16($zero); lbu $t2,16($zero)
+        ram.write_u32(0, (0x28 << 26) | (8 << 16) | 16).unwrap();
+        ram.write_u32(4, (0x20 << 26) | (9 << 16) | 16).unwrap();
+        ram.write_u32(8, (0x24 << 26) | (10 << 16) | 16).unwrap();
         let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
         cpu.gpr[8] = 0x80;
         cpu.step(&mut ram).unwrap();
