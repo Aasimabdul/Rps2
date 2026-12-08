@@ -4,4 +4,4 @@ RustPS2 uses a Cargo workspace to keep hardware models and platform integrations
 
 `plugin-api` defines renderer, audio, and input contracts so future implementations can be swapped without changing emulation-core interfaces. `gs`, `spu2`, `vu`, `cpu-jit`, and peripheral crates currently expose types/interfaces only; they do not implement hardware-complete behavior.
 
-BIOS ROM mapping, guest address translation, DMA transfers, cycle scheduling, instruction exceptions/delay slots, GS rendering, SPU2 mixing, JIT compilation, and the desktop UI remain future work. No crate should claim game boot support until a reproducible BIOS/game boot test passes.
+BIOS ROM storage and a read-only EE bus window now exist, but guest virtual-address translation, BIOS checksum detection/boot flow, DMA data transfers, cycle scheduling, instruction exceptions/delay slots, GS rendering, SPU2 mixing, JIT compilation, and the desktop UI remain future work. No crate should claim game boot support until a reproducible BIOS/game boot test passes.
