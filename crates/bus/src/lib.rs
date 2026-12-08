@@ -186,8 +186,8 @@ impl Ps2Bus {
         if physical < IOP_RAM_SIZE as u32 {
             return Ok(self.memory.iop_ram.read_u32(physical)?);
         }
-        if (IOP_RAM_BASE..IOP_RAM_BASE + IOP_RAM_SIZE as u32).contains(&address) {
-            return Ok(self.memory.iop_ram.read_u32(address - IOP_RAM_BASE)?);
+        if (IOP_RAM_BASE..IOP_RAM_BASE + IOP_RAM_SIZE as u32).contains(&physical) {
+            return Ok(self.memory.iop_ram.read_u32(physical - IOP_RAM_BASE)?);
         }
         Err(BusError::UnmappedAddress(address))
     }
@@ -200,11 +200,11 @@ impl Ps2Bus {
         if physical < IOP_RAM_SIZE as u32 {
             return Ok(self.memory.iop_ram.write_u32(physical, value)?);
         }
-        if (IOP_RAM_BASE..IOP_RAM_BASE + IOP_RAM_SIZE as u32).contains(&address) {
+        if (IOP_RAM_BASE..IOP_RAM_BASE + IOP_RAM_SIZE as u32).contains(&physical) {
             return Ok(self
                 .memory
                 .iop_ram
-                .write_u32(address - IOP_RAM_BASE, value)?);
+                .write_u32(physical - IOP_RAM_BASE, value)?);
         }
         Err(BusError::UnmappedAddress(address))
     }
@@ -290,6 +290,14 @@ mod tests {
             bus.write_ee_u32(EE_BIOS_BASE, 0),
             Err(BusError::Memory(MemoryError::ReadOnly))
         ));
+    }
+
+    #[test]
+    fn iop_ram_kseg_aliases_share_storage() {
+        let mut bus = Ps2Bus::default();
+        bus.write_iop_u32(0x9c00_0100, 0xfeed_beef).unwrap();
+        assert_eq!(bus.read_iop_u32(0x1c00_0100).unwrap(), 0xfeed_beef);
+        assert_eq!(bus.read_iop_u32(0xbc00_0100).unwrap(), 0xfeed_beef);
     }
 
     #[test]
