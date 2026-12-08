@@ -1,5 +1,5 @@
 //! Early bus model with RAM/scratchpad address decoding; devices are not cycle-accurate.
-use ps2_memory::{MemoryError, MemoryRegion, Ps2Memory, EE_RAM_SIZE, EE_SCRATCHPAD_SIZE, IOP_RAM_SIZE};
+use ps2_memory::{MemoryError, Ps2Memory, EE_RAM_SIZE, EE_SCRATCHPAD_SIZE, IOP_RAM_SIZE};
 use std::fmt;
 
 pub const EE_RAM_MASK: u32 = (EE_RAM_SIZE as u32) - 1;
