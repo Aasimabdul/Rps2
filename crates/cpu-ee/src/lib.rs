@@ -67,8 +67,15 @@ impl EeCpu {
         match opcode {
             0x00 => match instruction & 63 {
                 0x00 => self.write_gpr(rd, ((self.gpr[rt] as u32) << shift) as i32 as i64 as u64),
+                0x04 => self.write_gpr(rd, ((self.gpr[rt] as u32) << (self.gpr[rs] as u32 & 31)) as i32 as i64 as u64),
                 0x02 => self.write_gpr(rd, ((self.gpr[rt] as u32) >> shift) as i32 as i64 as u64),
+                0x06 => self.write_gpr(rd, ((self.gpr[rt] as u32) >> (self.gpr[rs] as u32 & 31)) as i32 as i64 as u64),
                 0x03 => self.write_gpr(rd, (((self.gpr[rt] as u32 as i32) >> shift) as i64) as u64),
+                0x07 => self.write_gpr(rd, (((self.gpr[rt] as u32 as i32) >> (self.gpr[rs] as u32 & 31)) as i64) as u64),
+                0x10 => self.write_gpr(rd, self.hi),
+                0x12 => self.write_gpr(rd, self.lo),
+                0x11 => self.hi = self.gpr[rs],
+                0x13 => self.lo = self.gpr[rs],
                 0x08 => self.pending_branch = Some(self.gpr[rs] as u32),
                 0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4) as u64); self.pending_branch = Some(self.gpr[rs] as u32); },
                 0x21 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64),
@@ -230,6 +237,23 @@ mod tests {
         assert_eq!(cpu.gpr[9], u64::MAX);
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[10], 0xffff_ffff_8000_0000);
+    }
+
+    #[test]
+    fn variable_shifts_and_hi_lo_moves_work() {
+        let mut ram = MemoryRegion::new(32);
+        // sllv $t0,$t1,$t2; mtlo $t0; mflo $t3
+        ram.write_u32(0, (0x0a << 21) | (9 << 16) | (8 << 11) | 0x04).unwrap();
+        ram.write_u32(4, (8 << 21) | 0x13).unwrap();
+        ram.write_u32(8, (11 << 11) | 0x12).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.gpr[9] = 3;
+        cpu.gpr[10] = 2;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[8], 12);
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[11], 12);
     }
 
     #[test]
