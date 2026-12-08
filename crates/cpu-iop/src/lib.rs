@@ -3,17 +3,32 @@ use ps2_memory::{MemoryError, MemoryRegion};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IopError { Memory(MemoryError), Unsupported { pc: u32, instruction: u32 } }
+pub enum IopError { Memory(MemoryError), Bus(String), Unsupported { pc: u32, instruction: u32 } }
 impl From<MemoryError> for IopError { fn from(error: MemoryError) -> Self { Self::Memory(error) } }
 impl fmt::Display for IopError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Memory(error) => write!(f, "{error}"),
+            Self::Bus(error) => write!(f, "bus access failed: {error}"),
             Self::Unsupported { pc, instruction } => write!(f, "unsupported IOP instruction {instruction:#010x} at {pc:#010x}"),
         }
     }
 }
 impl std::error::Error for IopError {}
+
+/// Memory interface consumed by the IOP interpreter.
+pub trait IopMemory {
+    fn read_u32(&self, address: u32) -> Result<u32, IopError>;
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError>;
+}
+impl IopMemory for MemoryRegion {
+    fn read_u32(&self, address: u32) -> Result<u32, IopError> { MemoryRegion::read_u32(self, address).map_err(IopError::Memory) }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError> { MemoryRegion::write_u32(self, address, value).map_err(IopError::Memory) }
+}
+impl IopMemory for ps2_bus::Ps2Bus {
+    fn read_u32(&self, address: u32) -> Result<u32, IopError> { self.read_iop_u32(address).map_err(|e| IopError::Bus(e.to_string())) }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError> { self.write_iop_u32(address, value).map_err(|e| IopError::Bus(e.to_string())) }
+}
 
 #[derive(Debug, Clone)]
 pub struct IopCpu { pub gpr: [u32; 32], pub hi: u32, pub lo: u32, pub pc: u32, pub pending_branch: Option<u32>, pub cop0: [u32; 32] }
@@ -22,9 +37,9 @@ impl Default for IopCpu {
 }
 impl IopCpu {
     /// Execute one instruction, including the MIPS branch delay slot.
-    pub fn step(&mut self, ram: &mut MemoryRegion) -> Result<(), IopError> {
+    pub fn step(&mut self, ram: &mut impl IopMemory) -> Result<(), IopError> {
         let pc = self.pc;
-        let instruction = ram.read_u32(pc)?;
+        let instruction = IopMemory::read_u32(ram, pc)?;
         let branch_from_previous = self.pending_branch.take();
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
@@ -70,11 +85,11 @@ impl IopCpu {
             0x0f => self.write_gpr(rt, (immediate as u32) << 16),
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) ;
-                self.write_gpr(rt, ram.read_u32(address)?);
+                self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
             }
             0x2b => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
-                ram.write_u32(address, self.gpr[rt])?;
+                IopMemory::write_u32(ram, address, self.gpr[rt])?;
             }
             _ => return Err(IopError::Unsupported { pc, instruction }),
         }
