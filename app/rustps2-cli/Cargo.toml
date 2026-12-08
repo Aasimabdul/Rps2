@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "RustPS2 ISO inspection and synthetic CPU trace CLI"
 [dependencies]
+clap = { version = "4.5", features = ["derive"] }
 ps2-cdvd = { path = "../../crates/cdvd" }
 ps2-crashreport = { path = "../../crates/crashreport" }
 ps2-memory = { path = "../../crates/memory" }
