@@ -10,7 +10,8 @@ This roadmap is aspirational. A phase is accepted only when its criteria are met
 - [x] Unit tests cover memory bounds, interpreter smoke instructions, timer/INTC/DMA state and ISO bounds.
 - [x] CLI can inspect a user-provided ISO and dump synthetic register state.
 - [ ] Complete EE MIPS III/MMI/COP0/COP1 and IOP R3000A semantics.
-- [ ] Map BIOS ROM and physical/virtual aliases; implement cycle-accurate timers, interrupts and DMA.
+- [x] Read-only user-supplied BIOS ROM region and basic EE RAM/scratchpad/IOP RAM address decoding are present.
+- [ ] Complete EE/IOP virtual-address translation and cycle-accurate timers, interrupts and DMA transfers.
 - [ ] Boot a legally obtained BIOS and reach game code; verify against known test ROMs.
 - [ ] CI clean on Linux, macOS and Windows with fmt, clippy, tests, cargo-audit and cargo-deny.
 
