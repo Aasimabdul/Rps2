@@ -33,17 +33,17 @@ jobs:
             exit $?
           fi
 
-          mapfile -t RUST_FILES < <(git diff --name-only "$BASE" "${{ github.sha }}" -- '*.rs')
-          if [ "${#RUST_FILES[@]}" -eq 0 ]; then
+          RUST_FILES="$(git diff --name-only "$BASE" "${{ github.sha }}" -- '*.rs')"
+          if [ -z "$RUST_FILES" ]; then
             echo "No Rust source files changed; formatting check is not applicable."
             exit 0
           fi
 
-          for file in "${RUST_FILES[@]}"; do
-            if [ -f "$file" ]; then
+          while IFS= read -r file; do
+            if [ -n "$file" ] && [ -f "$file" ]; then
               rustfmt --check --edition 2021 "$file"
             fi
-          done
+          done <<< "$RUST_FILES"
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit and integration tests
