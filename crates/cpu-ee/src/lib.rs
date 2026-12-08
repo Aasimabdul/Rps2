@@ -1,4 +1,4 @@
-//! Early Emotion Engine interpreter subset. Delay slots, exceptions, MMI and COP execution are TODO.
+//! Early Emotion Engine interpreter subset. Exceptions, MMI and COP execution are TODO.
 use ps2_memory::{MemoryError, MemoryRegion};
 use std::fmt;
 
@@ -24,19 +24,22 @@ pub struct EeCpu {
     pub hi: u64,
     pub lo: u64,
     pub pc: u32,
+    /// Branch target applied after the following instruction executes.
+    pub pending_branch: Option<u32>,
     pub cop0: [u32; 32],
     pub fpr: [u64; 32],
 }
 impl Default for EeCpu {
     fn default() -> Self {
-        Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, cop0: [0; 32], fpr: [0; 32] }
+        Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, pending_branch: None, cop0: [0; 32], fpr: [0; 32] }
     }
 }
 impl EeCpu {
-    /// Execute one instruction. This development interpreter intentionally omits MIPS delay slots.
+    /// Execute one instruction, including the MIPS branch delay slot.
     pub fn step(&mut self, ram: &mut MemoryRegion) -> Result<(), EeError> {
         let pc = self.pc;
         let instruction = ram.read_u32(pc)?;
+        let branch_from_previous = self.pending_branch.take();
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
         let rs = ((instruction >> 21) & 31) as usize;
@@ -50,8 +53,8 @@ impl EeCpu {
                 0x00 => self.write_gpr(rd, self.gpr[rt] << shift),
                 0x02 => self.write_gpr(rd, self.gpr[rt] >> shift),
                 0x03 => self.write_gpr(rd, ((self.gpr[rt] as i64) >> shift) as u64),
-                0x08 => self.pc = self.gpr[rs] as u32,
-                0x09 => self.write_gpr(rd, self.pc as u64),
+                0x08 => self.pending_branch = Some(self.gpr[rs] as u32),
+                0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4) as u64); self.pending_branch = Some(self.gpr[rs] as u32); },
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
                 0x23 => self.write_gpr(rd, self.gpr[rs].wrapping_sub(self.gpr[rt])),
                 0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
@@ -63,13 +66,13 @@ impl EeCpu {
                 _ => return Err(EeError::Unsupported { pc, instruction }),
             },
             0x02 | 0x03 => {
-                if opcode == 0x03 { self.write_gpr(31, self.pc as u64); }
-                self.pc = (self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2);
+                if opcode == 0x03 { self.write_gpr(31, self.pc.wrapping_add(4) as u64); }
+                self.pending_branch = Some((self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2));
             }
             0x04 | 0x05 => {
                 let equal = self.gpr[rs] == self.gpr[rt];
                 if equal == (opcode == 0x04) {
-                    self.pc = self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32);
+                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
                 }
             }
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
@@ -89,6 +92,7 @@ impl EeCpu {
             }
             _ => return Err(EeError::Unsupported { pc, instruction }),
         }
+        if let Some(target) = branch_from_previous { self.pc = target; }
         self.gpr[0] = 0;
         Ok(())
     }
@@ -120,6 +124,21 @@ mod tests {
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[2], 0x1234_abcd);
+    }
+    #[test]
+    fn branch_executes_delay_slot_before_target() {
+        let mut ram = MemoryRegion::new(64);
+        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2).unwrap();
+        ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
+        ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 4);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 12);
+        assert_eq!(cpu.gpr[2], 7);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[3], 9);
     }
     #[test]
     fn unsupported_instruction_is_reported() {
