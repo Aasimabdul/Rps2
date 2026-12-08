@@ -109,7 +109,7 @@ impl EeCpu {
                 let take = if opcode == 0x06 { value <= 0 } else { value > 0 };
                 if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
             }
-            0x08 | 0x09 => self.write_gpr(rt, ((self.gpr[rs] as u32).wrapping_add(signed_immediate as u32)) as i32 as i64 as u64),
+            0x09 => self.write_gpr(rt, ((self.gpr[rs] as u32).wrapping_add(signed_immediate as u32)) as i32 as i64 as u64),
             0x19 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(rt, ((self.gpr[rs] as i64) < (signed_immediate as i64)) as u64),
             0x0b => self.write_gpr(rt, (self.gpr[rs] < signed_immediate) as u64),
