@@ -151,6 +151,22 @@ mod tests {
         assert_eq!(cpu.gpr[1], 42);
     }
     #[test]
+    fn blez_executes_delay_slot_and_takes_branch() {
+        let mut ram = MemoryRegion::new(64);
+        ram.write_u32(0, (0x06 << 26) | (1 << 21) | 2).unwrap();
+        ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
+        ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[1] = 0;
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 12);
+        assert_eq!(cpu.gpr[2], 7);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[3], 9);
+    }
+
+    #[test]
     fn store_then_load_word() {
         let mut ram = MemoryRegion::new(128);
         ram.write_u32(0, (0x2b << 26) | (1 << 16) | 64).unwrap();
