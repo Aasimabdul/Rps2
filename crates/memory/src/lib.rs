@@ -1,4 +1,5 @@
 //! Bounded memory-region primitives and PS2-sized memory layout scaffold.
+#![allow(clippy::manual_is_multiple_of)] // Keep compatibility with the declared Rust 1.75 MSRV.
 use std::fmt;
 pub const EE_RAM_SIZE: usize = 32 * 1024 * 1024;
 pub const IOP_RAM_SIZE: usize = 2 * 1024 * 1024;
