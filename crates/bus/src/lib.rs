@@ -4,6 +4,7 @@ use std::fmt;
 
 pub const EE_RAM_MASK: u32 = (EE_RAM_SIZE as u32) - 1;
 pub const EE_SCRATCHPAD_BASE: u32 = 0x7000_0000;
+pub const EE_BIOS_BASE: u32 = 0x1fc0_0000;
 pub const IOP_RAM_BASE: u32 = 0x1c00_0000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,9 @@ fn ee_ram_offset(address: u32) -> Option<u32> {
 
 impl Ps2Bus {
     pub fn read_ee_u32(&self, address: u32) -> Result<u32, BusError> {
+        if (address >= EE_BIOS_BASE) && (address - EE_BIOS_BASE < 0x0040_0000) {
+            return Ok(self.memory.bios_rom.read_u32(address - EE_BIOS_BASE)?);
+        }
         if (address >= EE_SCRATCHPAD_BASE) && (address - EE_SCRATCHPAD_BASE < EE_SCRATCHPAD_SIZE as u32) {
             return Ok(self.memory.ee_scratchpad.read_u32(address - EE_SCRATCHPAD_BASE)?);
         }
@@ -76,6 +80,9 @@ impl Ps2Bus {
         Err(BusError::UnmappedAddress(address))
     }
     pub fn write_ee_u32(&mut self, address: u32, value: u32) -> Result<(), BusError> {
+        if (address >= EE_BIOS_BASE) && (address - EE_BIOS_BASE < 0x0040_0000) {
+            return Err(BusError::Memory(MemoryError::ReadOnly));
+        }
         if (address >= EE_SCRATCHPAD_BASE) && (address - EE_SCRATCHPAD_BASE < EE_SCRATCHPAD_SIZE as u32) {
             return Ok(self.memory.ee_scratchpad.write_u32(address - EE_SCRATCHPAD_BASE, value)?);
         }
@@ -110,5 +117,11 @@ mod tests {
     #[test] fn dma_complete() { let mut d=DmaChannel::default(); d.start(0x1000,4,1<<8); d.complete(); assert!(!d.active); assert_eq!(d.qwc,0); }
     #[test] fn ee_ram_aliases_share_storage() { let mut b=Ps2Bus::default(); b.write_ee_u32(0x100,0x12345678).unwrap(); assert_eq!(b.read_ee_u32(0x20000100).unwrap(),0x12345678); assert_eq!(b.read_ee_u32(0x30000100).unwrap(),0x12345678); }
     #[test] fn scratchpad_is_mapped() { let mut b=Ps2Bus::default(); b.write_ee_u32(EE_SCRATCHPAD_BASE,7).unwrap(); assert_eq!(b.read_ee_u32(EE_SCRATCHPAD_BASE).unwrap(),7); }
+    #[test] fn bios_rom_is_mapped_and_read_only() {
+        let mut b = Ps2Bus::default();
+        b.memory.bios_rom = ps2_memory::BiosRom::from_bytes(vec![0x78, 0x56, 0x34, 0x12]).unwrap();
+        assert_eq!(b.read_ee_u32(EE_BIOS_BASE).unwrap(), 0x1234_5678);
+        assert!(matches!(b.write_ee_u32(EE_BIOS_BASE, 0), Err(BusError::Memory(MemoryError::ReadOnly))));
+    }
     #[test] fn unmapped_addresses_fail() { let b=Ps2Bus::default(); assert!(matches!(b.read_ee_u32(0x10000000),Err(BusError::UnmappedAddress(_)))); }
 }
