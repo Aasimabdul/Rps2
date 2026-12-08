@@ -8,6 +8,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/android-build.yml"
+      - ".github/workflows/rust.yml"
   pull_request:
     paths:
       - "apps/android/**"
@@ -15,6 +16,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/android-build.yml"
+      - ".github/workflows/rust.yml"
   workflow_dispatch:
 
 permissions:
