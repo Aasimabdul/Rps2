@@ -1,3 +1,5 @@
+#![allow(clippy::manual_is_multiple_of)] // Keep compatibility with the declared Rust 1.75 MSRV.
+
 use std::fmt;
 
 /// Simple little-endian byte memory for synthetic tests. Not a PS2 memory map.

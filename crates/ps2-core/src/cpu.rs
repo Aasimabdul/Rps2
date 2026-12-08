@@ -27,7 +27,7 @@ pub enum StepOutcome { Executed, Halted }
 
 /// Minimal MIPS-like state for synthetic tests.
 /// Not cycle-accurate and not a PS2 Emotion Engine implementation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Cpu {
     pub gpr: [u64; 32],
     pub hi: u64,
