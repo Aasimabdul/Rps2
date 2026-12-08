@@ -20,6 +20,33 @@ impl std::error::Error for IopError {}
 pub trait IopMemory {
     fn read_u32(&self, address: u32) -> Result<u32, IopError>;
     fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError>;
+
+    fn read_u8(&self, address: u32) -> Result<u8, IopError> {
+        let word = self.read_u32(address & !3)?;
+        Ok((word >> ((address & 3) * 8)) as u8)
+    }
+    fn read_u16(&self, address: u32) -> Result<u16, IopError> {
+        if address & 1 != 0 {
+            return Err(IopError::Memory(MemoryError::UnalignedHalfword { address }));
+        }
+        let word = self.read_u32(address & !3)?;
+        Ok((word >> ((address & 2) * 8)) as u16)
+    }
+    fn write_u8(&mut self, address: u32, value: u8) -> Result<(), IopError> {
+        let base = address & !3;
+        let shift = (address & 3) * 8;
+        let old = self.read_u32(base)?;
+        self.write_u32(base, (old & !(0xff << shift)) | ((value as u32) << shift))
+    }
+    fn write_u16(&mut self, address: u32, value: u16) -> Result<(), IopError> {
+        if address & 1 != 0 {
+            return Err(IopError::Memory(MemoryError::UnalignedHalfword { address }));
+        }
+        let base = address & !3;
+        let shift = (address & 2) * 8;
+        let old = self.read_u32(base)?;
+        self.write_u32(base, (old & !(0xffff << shift)) | ((value as u32) << shift))
+    }
 }
 impl IopMemory for MemoryRegion {
     fn read_u32(&self, address: u32) -> Result<u32, IopError> { MemoryRegion::read_u32(self, address).map_err(IopError::Memory) }
@@ -108,9 +135,27 @@ impl IopCpu {
             0x0d => self.write_gpr(rt, self.gpr[rs] | immediate as u32),
             0x0e => self.write_gpr(rt, self.gpr[rs] ^ immediate as u32),
             0x0f => self.write_gpr(rt, (immediate as u32) << 16),
+            0x20 | 0x24 => {
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                let value = IopMemory::read_u8(ram, address)?;
+                self.write_gpr(rt, if opcode == 0x20 { value as i8 as i32 as u32 } else { value as u32 });
+            }
+            0x21 | 0x25 => {
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                let value = IopMemory::read_u16(ram, address)?;
+                self.write_gpr(rt, if opcode == 0x21 { value as i16 as i32 as u32 } else { value as u32 });
+            }
             0x23 => {
-                let address = self.gpr[rs].wrapping_add(signed_immediate) ;
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
                 self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
+            }
+            0x28 => {
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                IopMemory::write_u8(ram, address, self.gpr[rt] as u8)?;
+            }
+            0x29 => {
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                IopMemory::write_u16(ram, address, self.gpr[rt] as u16)?;
             }
             0x2b => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
@@ -143,6 +188,22 @@ mod tests {
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[11], 12);
+    }
+
+    #[test]
+    fn byte_and_halfword_load_store_sign_extension() {
+        let mut ram = MemoryRegion::new(32);
+        // sb $t0,1($zero); lb $t1,1($zero); lbu $t2,1($zero)
+        ram.write_u32(0, (0x28 << 26) | (8 << 16) | 9).unwrap();
+        ram.write_u32(4, (0x20 << 26) | (9 << 16) | 9).unwrap();
+        ram.write_u32(8, (0x24 << 26) | (10 << 16) | 9).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[8] = 0x80;
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[9], 0xffff_ff80);
+        assert_eq!(cpu.gpr[10], 0x80);
     }
 
     #[test]
