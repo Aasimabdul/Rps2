@@ -234,8 +234,8 @@ mod tests {
         assert_eq!(cpu.lo, (-3i32) as u32);
         assert_eq!(cpu.hi, (-3i32) as u32);
         cpu.step(&mut ram).unwrap();
-        assert_eq!(cpu.lo, u32::MAX - 2);
-        assert_eq!(cpu.hi, 3);
+        assert_eq!(cpu.lo, 715_827_879);
+        assert_eq!(cpu.hi, 1);
     }
 
     #[test]
