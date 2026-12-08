@@ -12,6 +12,7 @@ pub const BIOS_ROM_MAX_SIZE: usize = 4 * 1024 * 1024;
 pub enum MemoryError {
     OutOfBounds { address: u32, size: usize, region_size: usize },
     Unaligned { address: u32 },
+    UnalignedHalfword { address: u32 },
     ReadOnly,
 }
 impl fmt::Display for MemoryError {
@@ -19,6 +20,7 @@ impl fmt::Display for MemoryError {
         match self {
             Self::OutOfBounds { address, size, region_size } => write!(f, "memory out of bounds: {address:#010x} + {size} (region {region_size:#x})"),
             Self::Unaligned { address } => write!(f, "unaligned 32-bit access at {address:#010x}"),
+            Self::UnalignedHalfword { address } => write!(f, "unaligned 16-bit access at {address:#010x}"),
             Self::ReadOnly => write!(f, "attempted write to read-only BIOS ROM"),
         }
     }
@@ -38,6 +40,24 @@ impl MemoryRegion {
         let len = self.len();
         let slot = self.bytes.get_mut(address as usize).ok_or(MemoryError::OutOfBounds { address, size: 1, region_size: len })?;
         *slot = value;
+        Ok(())
+    }
+    /// Read a little-endian 16-bit value. Halfword accesses must be 2-byte aligned.
+    pub fn read_u16(&self, address: u32) -> Result<u16, MemoryError> {
+        if address & 1 != 0 { return Err(MemoryError::UnalignedHalfword { address }); }
+        let start = address as usize;
+        let end = start.checked_add(2).ok_or(MemoryError::OutOfBounds { address, size: 2, region_size: self.len() })?;
+        let bytes = self.bytes.get(start..end).ok_or(MemoryError::OutOfBounds { address, size: 2, region_size: self.len() })?;
+        Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+    }
+    /// Write a little-endian 16-bit value. Halfword accesses must be 2-byte aligned.
+    pub fn write_u16(&mut self, address: u32, value: u16) -> Result<(), MemoryError> {
+        if address & 1 != 0 { return Err(MemoryError::UnalignedHalfword { address }); }
+        let start = address as usize;
+        let end = start.checked_add(2).ok_or(MemoryError::OutOfBounds { address, size: 2, region_size: self.len() })?;
+        let len = self.len();
+        let bytes = self.bytes.get_mut(start..end).ok_or(MemoryError::OutOfBounds { address, size: 2, region_size: len })?;
+        bytes.copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
     pub fn read_u32(&self, address: u32) -> Result<u32, MemoryError> {
@@ -119,6 +139,22 @@ mod tests {
         memory.write_u32(4, 0x1234_abcd).unwrap();
         assert_eq!(memory.read_u32(4).unwrap(), 0x1234_abcd);
         assert!(memory.read_u32(16).is_err());
+    }
+    #[test]
+    fn halfword_round_trip_is_little_endian() {
+        let mut memory = MemoryRegion::new(8);
+        memory.write_u16(2, 0x1234).unwrap();
+        assert_eq!(memory.read_u16(2).unwrap(), 0x1234);
+        assert_eq!(memory.read_u8(2).unwrap(), 0x34);
+        assert_eq!(memory.read_u8(3).unwrap(), 0x12);
+    }
+    #[test]
+    fn halfword_access_checks_alignment_and_bounds() {
+        let mut memory = MemoryRegion::new(4);
+        assert_eq!(memory.read_u16(1), Err(MemoryError::UnalignedHalfword { address: 1 }));
+        assert_eq!(memory.write_u16(3, 1), Err(MemoryError::UnalignedHalfword { address: 3 }));
+        assert!(matches!(memory.read_u16(4), Err(MemoryError::OutOfBounds { .. })));
+        assert!(matches!(memory.write_u16(4, 1), Err(MemoryError::OutOfBounds { .. })));
     }
     #[test]
     fn ps2_sizes() {
