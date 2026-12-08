@@ -56,14 +56,21 @@ pub struct Ps2Bus {
     pub intc: InterruptController,
     pub dma: DmaController,
 }
+fn ee_ram_offset(address: u32) -> Option<u32> {
+    let bases = [0x0000_0000, 0x2000_0000, 0x3000_0000];
+    bases.into_iter().find_map(|base| {
+        let offset = address.checked_sub(base)?;
+        (offset < EE_RAM_SIZE as u32).then_some(offset)
+    })
+}
+
 impl Ps2Bus {
     pub fn read_ee_u32(&self, address: u32) -> Result<u32, BusError> {
         if (address >= EE_SCRATCHPAD_BASE) && (address - EE_SCRATCHPAD_BASE < EE_SCRATCHPAD_SIZE as u32) {
             return Ok(self.memory.ee_scratchpad.read_u32(address - EE_SCRATCHPAD_BASE)?);
         }
-        // EE RAM is visible through cached/uncached aliases in these segments.
-        let physical = address & 0x1fff_ffff;
-        if physical < EE_RAM_SIZE as u32 {
+        // EE RAM appears in the low physical segment and cached/uncached aliases.
+        if let Some(physical) = ee_ram_offset(address) {
             return Ok(self.memory.ee_ram.read_u32(physical)?);
         }
         Err(BusError::UnmappedAddress(address))
@@ -72,8 +79,7 @@ impl Ps2Bus {
         if (address >= EE_SCRATCHPAD_BASE) && (address - EE_SCRATCHPAD_BASE < EE_SCRATCHPAD_SIZE as u32) {
             return Ok(self.memory.ee_scratchpad.write_u32(address - EE_SCRATCHPAD_BASE, value)?);
         }
-        let physical = address & 0x1fff_ffff;
-        if physical < EE_RAM_SIZE as u32 {
+        if let Some(physical) = ee_ram_offset(address) {
             return Ok(self.memory.ee_ram.write_u32(physical, value)?);
         }
         Err(BusError::UnmappedAddress(address))
@@ -102,7 +108,7 @@ mod tests {
     #[test] fn timer_interrupt() { let mut t=Timer{counter:0,compare:10,enabled:true,interrupt_pending:false}; t.tick(10); assert!(t.interrupt_pending); }
     #[test] fn interrupt_mask() { let mut i=InterruptController::default(); i.raise(2); i.mask=1<<2; assert_eq!(i.pending(),4); i.clear(4); assert_eq!(i.pending(),0); }
     #[test] fn dma_complete() { let mut d=DmaChannel::default(); d.start(0x1000,4,1<<8); d.complete(); assert!(!d.active); assert_eq!(d.qwc,0); }
-    #[test] fn ee_ram_aliases_share_storage() { let mut b=Ps2Bus::default(); b.write_ee_u32(0x100,0x12345678).unwrap(); assert_eq!(b.read_ee_u32(0x20000100).unwrap(),0x12345678); }
+    #[test] fn ee_ram_aliases_share_storage() { let mut b=Ps2Bus::default(); b.write_ee_u32(0x100,0x12345678).unwrap(); assert_eq!(b.read_ee_u32(0x20000100).unwrap(),0x12345678); assert_eq!(b.read_ee_u32(0x30000100).unwrap(),0x12345678); }
     #[test] fn scratchpad_is_mapped() { let mut b=Ps2Bus::default(); b.write_ee_u32(EE_SCRATCHPAD_BASE,7).unwrap(); assert_eq!(b.read_ee_u32(EE_SCRATCHPAD_BASE).unwrap(),7); }
     #[test] fn unmapped_addresses_fail() { let b=Ps2Bus::default(); assert!(matches!(b.read_ee_u32(0x10000000),Err(BusError::UnmappedAddress(_)))); }
 }
