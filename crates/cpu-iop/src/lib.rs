@@ -76,6 +76,22 @@ impl IopCpu {
                     self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
                 }
             }
+            0x01 => {
+                let value = self.gpr[rs] as i32;
+                let is_negative = value < 0;
+                let take = match rt {
+                    0 | 16 => is_negative,
+                    1 | 17 => !is_negative,
+                    _ => return Err(IopError::Unsupported { pc, instruction }),
+                };
+                if rt == 16 || rt == 17 { self.write_gpr(31, self.pc.wrapping_add(4)); }
+                if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
+            }
+            0x06 | 0x07 => {
+                let value = self.gpr[rs] as i32;
+                let take = if opcode == 0x06 { value <= 0 } else { value > 0 };
+                if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
+            }
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(rt, ((self.gpr[rs] as i32) < (signed_immediate as i32)) as u32),
             0x0b => self.write_gpr(rt, (self.gpr[rs] < signed_immediate) as u32),
