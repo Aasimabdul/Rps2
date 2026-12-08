@@ -1,4 +1,4 @@
-//! Early IOP R3000A interpreter subset. Delay slots, exceptions and COP2 remain TODO.
+//! Early IOP R3000A interpreter subset. Exceptions and COP2 remain TODO.
 use ps2_memory::{MemoryError, MemoryRegion};
 use std::fmt;
 
@@ -16,15 +16,16 @@ impl fmt::Display for IopError {
 impl std::error::Error for IopError {}
 
 #[derive(Debug, Clone)]
-pub struct IopCpu { pub gpr: [u32; 32], pub hi: u32, pub lo: u32, pub pc: u32, pub cop0: [u32; 32] }
+pub struct IopCpu { pub gpr: [u32; 32], pub hi: u32, pub lo: u32, pub pc: u32, pub pending_branch: Option<u32>, pub cop0: [u32; 32] }
 impl Default for IopCpu {
-    fn default() -> Self { Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, cop0: [0; 32] } }
+    fn default() -> Self { Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, pending_branch: None, cop0: [0; 32] } }
 }
 impl IopCpu {
-    /// Execute one instruction. This development interpreter intentionally omits MIPS delay slots.
+    /// Execute one instruction, including the MIPS branch delay slot.
     pub fn step(&mut self, ram: &mut MemoryRegion) -> Result<(), IopError> {
         let pc = self.pc;
         let instruction = ram.read_u32(pc)?;
+        let branch_from_previous = self.pending_branch.take();
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
         let rs = ((instruction >> 21) & 31) as usize;
@@ -38,8 +39,8 @@ impl IopCpu {
                 0x00 => self.write_gpr(rd, self.gpr[rt] << shift),
                 0x02 => self.write_gpr(rd, self.gpr[rt] >> shift),
                 0x03 => self.write_gpr(rd, ((self.gpr[rt] as i32) >> shift) as u32),
-                0x08 => self.pc = self.gpr[rs],
-                0x09 => self.write_gpr(rd, self.pc),
+                0x08 => self.pending_branch = Some(self.gpr[rs]),
+                0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4)); self.pending_branch = Some(self.gpr[rs]); },
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
                 0x23 => self.write_gpr(rd, self.gpr[rs].wrapping_sub(self.gpr[rt])),
                 0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
@@ -51,13 +52,13 @@ impl IopCpu {
                 _ => return Err(IopError::Unsupported { pc, instruction }),
             },
             0x02 | 0x03 => {
-                if opcode == 0x03 { self.write_gpr(31, self.pc); }
-                self.pc = (self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2);
+                if opcode == 0x03 { self.write_gpr(31, self.pc.wrapping_add(4)); }
+                self.pending_branch = Some((self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2));
             }
             0x04 | 0x05 => {
                 let equal = self.gpr[rs] == self.gpr[rt];
                 if equal == (opcode == 0x04) {
-                    self.pc = self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32);
+                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
                 }
             }
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
@@ -77,6 +78,7 @@ impl IopCpu {
             }
             _ => return Err(IopError::Unsupported { pc, instruction }),
         }
+        if let Some(target) = branch_from_previous { self.pc = target; }
         self.gpr[0] = 0;
         Ok(())
     }
@@ -93,6 +95,21 @@ mod tests {
         let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[1], 5);
+    }
+    #[test]
+    fn branch_executes_delay_slot_before_target() {
+        let mut ram = MemoryRegion::new(64);
+        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2).unwrap();
+        ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
+        ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 4);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 12);
+        assert_eq!(cpu.gpr[2], 7);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[3], 9);
     }
     #[test]
     fn store_then_load_word() {
