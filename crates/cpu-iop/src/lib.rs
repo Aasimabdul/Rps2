@@ -88,6 +88,44 @@ impl IopCpu {
                 0x12 => self.write_gpr(rd, self.lo),
                 0x11 => self.hi = self.gpr[rs],
                 0x13 => self.lo = self.gpr[rs],
+                // R3000A MULT/MULTU write the full 64-bit product to HI:LO.
+                0x18 => {
+                    let product = (self.gpr[rs] as i32 as i64)
+                        .wrapping_mul(self.gpr[rt] as i32 as i64) as u64;
+                    self.lo = product as u32;
+                    self.hi = (product >> 32) as u32;
+                }
+                0x19 => {
+                    let product = (self.gpr[rs] as u64) * (self.gpr[rt] as u64);
+                    self.lo = product as u32;
+                    self.hi = (product >> 32) as u32;
+                }
+                // R3000A defines useful HI/LO results for division by zero.
+                0x1a => {
+                    let numerator = self.gpr[rs] as i32;
+                    let denominator = self.gpr[rt] as i32;
+                    if denominator == 0 {
+                        self.hi = numerator as u32;
+                        self.lo = if numerator < 0 { 1 } else { u32::MAX };
+                    } else if numerator == i32::MIN && denominator == -1 {
+                        self.hi = 0;
+                        self.lo = i32::MIN as u32;
+                    } else {
+                        self.hi = (numerator % denominator) as u32;
+                        self.lo = (numerator / denominator) as u32;
+                    }
+                }
+                0x1b => {
+                    let numerator = self.gpr[rs];
+                    let denominator = self.gpr[rt];
+                    if denominator == 0 {
+                        self.hi = numerator;
+                        self.lo = u32::MAX;
+                    } else {
+                        self.hi = numerator % denominator;
+                        self.lo = numerator / denominator;
+                    }
+                }
                 0x08 => self.pending_branch = Some(self.gpr[rs]),
                 0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4)); self.pending_branch = Some(self.gpr[rs]); },
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
@@ -173,6 +211,50 @@ impl IopCpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn multiply_and_divide_write_hi_lo() {
+        let mut ram = MemoryRegion::new(64);
+        // MULT $t0,$t1; MFLO $t2; MFHI $t3; DIV $t0,$t1; DIVU $t0,$t1
+        ram.write_u32(0, (8 << 21) | (9 << 16) | 0x18).unwrap();
+        ram.write_u32(4, (10 << 11) | 0x12).unwrap();
+        ram.write_u32(8, (11 << 11) | 0x10).unwrap();
+        ram.write_u32(12, (8 << 21) | (9 << 16) | 0x1a).unwrap();
+        ram.write_u32(16, (8 << 21) | (9 << 16) | 0x1b).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[8] = (-21i32) as u32;
+        cpu.gpr[9] = 6;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, (-126i32) as u32);
+        assert_eq!(cpu.hi, u32::MAX);
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[10], (-126i32) as u32);
+        assert_eq!(cpu.gpr[11], u32::MAX);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, (-3i32) as u32);
+        assert_eq!(cpu.hi, (-3i32) as u32);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, u32::MAX - 2);
+        assert_eq!(cpu.hi, 3);
+    }
+
+    #[test]
+    fn division_by_zero_has_defined_r3000_results() {
+        let mut ram = MemoryRegion::new(16);
+        // DIV $t0,$t1; DIVU $t0,$t1
+        ram.write_u32(0, (8 << 21) | (9 << 16) | 0x1a).unwrap();
+        ram.write_u32(4, (8 << 21) | (9 << 16) | 0x1b).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[8] = (-7i32) as u32;
+        cpu.gpr[9] = 0;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.hi, (-7i32) as u32);
+        assert_eq!(cpu.lo, 1);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.hi, (-7i32) as u32);
+        assert_eq!(cpu.lo, u32::MAX);
+    }
+
     #[test]
     fn variable_shifts_and_hi_lo_moves_work() {
         let mut ram = MemoryRegion::new(32);
