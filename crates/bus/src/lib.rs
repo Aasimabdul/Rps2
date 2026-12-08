@@ -57,7 +57,18 @@ pub struct Ps2Bus {
     pub intc: InterruptController,
     pub dma: DmaController,
 }
+/// Translate EE KSEG0/KSEG1 virtual addresses to their physical address.
+/// Other addresses are already treated as physical bus addresses by this scaffold.
+fn ee_physical_address(address: u32) -> u32 {
+    if (0x8000_0000..0xc000_0000).contains(&address) {
+        address & 0x1fff_ffff
+    } else {
+        address
+    }
+}
+
 fn ee_ram_offset(address: u32) -> Option<u32> {
+    let address = ee_physical_address(address);
     let bases = [0x0000_0000, 0x2000_0000, 0x3000_0000];
     bases.into_iter().find_map(|base| {
         let offset = address.checked_sub(base)?;
@@ -67,6 +78,7 @@ fn ee_ram_offset(address: u32) -> Option<u32> {
 
 impl Ps2Bus {
     pub fn read_ee_u32(&self, address: u32) -> Result<u32, BusError> {
+        let address = ee_physical_address(address);
         if (address >= EE_BIOS_BASE) && (address - EE_BIOS_BASE < 0x0040_0000) {
             return Ok(self.memory.bios_rom.read_u32(address - EE_BIOS_BASE)?);
         }
@@ -80,6 +92,7 @@ impl Ps2Bus {
         Err(BusError::UnmappedAddress(address))
     }
     pub fn write_ee_u32(&mut self, address: u32, value: u32) -> Result<(), BusError> {
+        let address = ee_physical_address(address);
         if (address >= EE_BIOS_BASE) && (address - EE_BIOS_BASE < 0x0040_0000) {
             return Err(BusError::Memory(MemoryError::ReadOnly));
         }
@@ -117,6 +130,18 @@ mod tests {
     #[test] fn dma_complete() { let mut d=DmaChannel::default(); d.start(0x1000,4,1<<8); d.complete(); assert!(!d.active); assert_eq!(d.qwc,0); }
     #[test] fn ee_ram_aliases_share_storage() { let mut b=Ps2Bus::default(); b.write_ee_u32(0x100,0x12345678).unwrap(); assert_eq!(b.read_ee_u32(0x20000100).unwrap(),0x12345678); assert_eq!(b.read_ee_u32(0x30000100).unwrap(),0x12345678); }
     #[test] fn scratchpad_is_mapped() { let mut b=Ps2Bus::default(); b.write_ee_u32(EE_SCRATCHPAD_BASE,7).unwrap(); assert_eq!(b.read_ee_u32(EE_SCRATCHPAD_BASE).unwrap(),7); }
+    #[test] fn ee_kseg0_and_kseg1_aliases_share_ram() {
+        let mut b = Ps2Bus::default();
+        b.write_ee_u32(0x8000_0100, 0xfeed_beef).unwrap();
+        assert_eq!(b.read_ee_u32(0x0000_0100).unwrap(), 0xfeed_beef);
+        assert_eq!(b.read_ee_u32(0xa000_0100).unwrap(), 0xfeed_beef);
+    }
+    #[test] fn bios_is_reachable_through_kseg1_reset_vector() {
+        let mut b = Ps2Bus::default();
+        b.memory.bios_rom = ps2_memory::BiosRom::from_bytes(vec![0x78, 0x56, 0x34, 0x12]).unwrap();
+        assert_eq!(b.read_ee_u32(0xbfc0_0000).unwrap(), 0x1234_5678);
+        assert!(matches!(b.write_ee_u32(0xbfc0_0000, 0), Err(BusError::Memory(MemoryError::ReadOnly))));
+    }
     #[test] fn bios_rom_is_mapped_and_read_only() {
         let mut b = Ps2Bus::default();
         b.memory.bios_rom = ps2_memory::BiosRom::from_bytes(vec![0x78, 0x56, 0x34, 0x12]).unwrap();
