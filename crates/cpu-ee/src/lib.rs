@@ -157,6 +157,14 @@ mod tests {
         assert_eq!(cpu.gpr[3], 9);
     }
     #[test]
+    fn executes_through_ee_bus_mapping() {
+        let mut bus = ps2_bus::Ps2Bus::default();
+        bus.memory.ee_ram.write_u32(0, (9 << 26) | (1 << 16) | 42).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.step(&mut bus).unwrap();
+        assert_eq!(cpu.gpr[1], 42);
+    }
+    #[test]
     fn unsupported_instruction_is_reported() {
         let mut ram = MemoryRegion::new(16);
         ram.write_u32(0, 0xfc00_0000).unwrap();
