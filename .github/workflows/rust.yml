@@ -21,9 +21,9 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo test --workspace
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
       - name: Dependency audit
-        uses: rustsec/audit-check@v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+        run: cargo audit
       - name: cargo-deny
         uses: EmbarkStudios/cargo-deny-action@v2
