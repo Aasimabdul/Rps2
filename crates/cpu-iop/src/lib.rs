@@ -220,7 +220,10 @@ mod tests {
         ram.write_u32(8, (11 << 11) | 0x10).unwrap();
         ram.write_u32(12, (8 << 21) | (9 << 16) | 0x1a).unwrap();
         ram.write_u32(16, (8 << 21) | (9 << 16) | 0x1b).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[8] = (-21i32) as u32;
         cpu.gpr[9] = 6;
         cpu.step(&mut ram).unwrap();
@@ -244,7 +247,10 @@ mod tests {
         // DIV $t0,$t1; DIVU $t0,$t1
         ram.write_u32(0, (8 << 21) | (9 << 16) | 0x1a).unwrap();
         ram.write_u32(4, (8 << 21) | (9 << 16) | 0x1b).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[8] = (-7i32) as u32;
         cpu.gpr[9] = 0;
         cpu.step(&mut ram).unwrap();
@@ -262,7 +268,10 @@ mod tests {
         ram.write_u32(0, (10 << 21) | (9 << 16) | (8 << 11) | 0x04).unwrap();
         ram.write_u32(4, (8 << 21) | 0x13).unwrap();
         ram.write_u32(8, (11 << 11) | 0x12).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[9] = 3;
         cpu.gpr[10] = 2;
         cpu.step(&mut ram).unwrap();
@@ -279,7 +288,10 @@ mod tests {
         ram.write_u32(0, (0x28 << 26) | (8 << 16) | 16).unwrap();
         ram.write_u32(4, (0x20 << 26) | (9 << 16) | 16).unwrap();
         ram.write_u32(8, (0x24 << 26) | (10 << 16) | 16).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[8] = 0x80;
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
@@ -292,17 +304,24 @@ mod tests {
     fn addiu() {
         let mut ram = MemoryRegion::new(32);
         ram.write_u32(0, (9 << 26) | (1 << 16) | 5).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[1], 5);
     }
     #[test]
     fn branch_executes_delay_slot_before_target() {
         let mut ram = MemoryRegion::new(64);
-        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2).unwrap();
+        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2)
+            .unwrap();
         ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
         ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.pc, 4);
         cpu.step(&mut ram).unwrap();
@@ -314,8 +333,14 @@ mod tests {
     #[test]
     fn executes_through_iop_bus_mapping() {
         let mut bus = ps2_bus::Ps2Bus::default();
-        bus.memory.iop_ram.write_u32(0, (9 << 26) | (1 << 16) | 42).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        bus.memory
+            .iop_ram
+            .write_u32(0, (9 << 26) | (1 << 16) | 42)
+            .unwrap();
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.step(&mut bus).unwrap();
         assert_eq!(cpu.gpr[1], 42);
     }
@@ -325,7 +350,10 @@ mod tests {
         ram.write_u32(0, (0x06 << 26) | (1 << 21) | 2).unwrap();
         ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
         ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[1] = 0;
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
@@ -340,7 +368,10 @@ mod tests {
         let instruction = (0x01 << 26) | (1 << 21) | (16 << 16) | 2;
         let mut ram = MemoryRegion::new(32);
         ram.write_u32(0, instruction).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[1] = 1;
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[31], 0);
@@ -357,7 +388,10 @@ mod tests {
         let mut ram = MemoryRegion::new(128);
         ram.write_u32(0, (0x2b << 26) | (1 << 16) | 64).unwrap();
         ram.write_u32(4, (0x23 << 26) | (2 << 16) | 64).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[1] = 0x9876_5432;
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
