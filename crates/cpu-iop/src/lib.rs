@@ -52,8 +52,15 @@ impl IopCpu {
         match opcode {
             0x00 => match instruction & 63 {
                 0x00 => self.write_gpr(rd, self.gpr[rt] << shift),
+                0x04 => self.write_gpr(rd, self.gpr[rt] << (self.gpr[rs] & 31)), 
                 0x02 => self.write_gpr(rd, self.gpr[rt] >> shift),
+                0x06 => self.write_gpr(rd, self.gpr[rt] >> (self.gpr[rs] & 31)), 
                 0x03 => self.write_gpr(rd, ((self.gpr[rt] as i32) >> shift) as u32),
+                0x07 => self.write_gpr(rd, ((self.gpr[rt] as i32) >> (self.gpr[rs] & 31)) as u32),
+                0x10 => self.write_gpr(rd, self.hi),
+                0x12 => self.write_gpr(rd, self.lo),
+                0x11 => self.hi = self.gpr[rs],
+                0x13 => self.lo = self.gpr[rs],
                 0x08 => self.pending_branch = Some(self.gpr[rs]),
                 0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4)); self.pending_branch = Some(self.gpr[rs]); },
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
@@ -121,6 +128,23 @@ impl IopCpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn variable_shifts_and_hi_lo_moves_work() {
+        let mut ram = MemoryRegion::new(32);
+        // sllv $t0,$t1,$t2; mtlo $t0; mflo $t3
+        ram.write_u32(0, (10 << 21) | (9 << 16) | (8 << 11) | 0x04).unwrap();
+        ram.write_u32(4, (8 << 21) | 0x13).unwrap();
+        ram.write_u32(8, (11 << 11) | 0x12).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[9] = 3;
+        cpu.gpr[10] = 2;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[8], 12);
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[11], 12);
+    }
+
     #[test]
     fn addiu() {
         let mut ram = MemoryRegion::new(32);
