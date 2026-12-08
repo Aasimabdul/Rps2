@@ -6,5 +6,6 @@ license.workspace = true
 description = "Early Emotion Engine interpreter scaffold"
 [dependencies]
 ps2-memory = { path = "../memory" }
+ps2-bus = { path = "../bus" }
 [lints]
 workspace = true

@@ -1,30 +1,46 @@
-//! Early IOP R3000A interpreter subset. Delay slots, exceptions and COP2 remain TODO.
+//! Early IOP R3000A interpreter subset. Exceptions and COP2 remain TODO.
 use ps2_memory::{MemoryError, MemoryRegion};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IopError { Memory(MemoryError), Unsupported { pc: u32, instruction: u32 } }
+pub enum IopError { Memory(MemoryError), Bus(String), Unsupported { pc: u32, instruction: u32 } }
 impl From<MemoryError> for IopError { fn from(error: MemoryError) -> Self { Self::Memory(error) } }
 impl fmt::Display for IopError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Memory(error) => write!(f, "{error}"),
+            Self::Bus(error) => write!(f, "bus access failed: {error}"),
             Self::Unsupported { pc, instruction } => write!(f, "unsupported IOP instruction {instruction:#010x} at {pc:#010x}"),
         }
     }
 }
 impl std::error::Error for IopError {}
 
+/// Memory interface consumed by the IOP interpreter.
+pub trait IopMemory {
+    fn read_u32(&self, address: u32) -> Result<u32, IopError>;
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError>;
+}
+impl IopMemory for MemoryRegion {
+    fn read_u32(&self, address: u32) -> Result<u32, IopError> { MemoryRegion::read_u32(self, address).map_err(IopError::Memory) }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError> { MemoryRegion::write_u32(self, address, value).map_err(IopError::Memory) }
+}
+impl IopMemory for ps2_bus::Ps2Bus {
+    fn read_u32(&self, address: u32) -> Result<u32, IopError> { self.read_iop_u32(address).map_err(|e| IopError::Bus(e.to_string())) }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), IopError> { self.write_iop_u32(address, value).map_err(|e| IopError::Bus(e.to_string())) }
+}
+
 #[derive(Debug, Clone)]
-pub struct IopCpu { pub gpr: [u32; 32], pub hi: u32, pub lo: u32, pub pc: u32, pub cop0: [u32; 32] }
+pub struct IopCpu { pub gpr: [u32; 32], pub hi: u32, pub lo: u32, pub pc: u32, pub pending_branch: Option<u32>, pub cop0: [u32; 32] }
 impl Default for IopCpu {
-    fn default() -> Self { Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, cop0: [0; 32] } }
+    fn default() -> Self { Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, pending_branch: None, cop0: [0; 32] } }
 }
 impl IopCpu {
-    /// Execute one instruction. This development interpreter intentionally omits MIPS delay slots.
-    pub fn step(&mut self, ram: &mut MemoryRegion) -> Result<(), IopError> {
+    /// Execute one instruction, including the MIPS branch delay slot.
+    pub fn step(&mut self, ram: &mut impl IopMemory) -> Result<(), IopError> {
         let pc = self.pc;
-        let instruction = ram.read_u32(pc)?;
+        let instruction = IopMemory::read_u32(ram, pc)?;
+        let branch_from_previous = self.pending_branch.take();
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
         let rs = ((instruction >> 21) & 31) as usize;
@@ -38,8 +54,8 @@ impl IopCpu {
                 0x00 => self.write_gpr(rd, self.gpr[rt] << shift),
                 0x02 => self.write_gpr(rd, self.gpr[rt] >> shift),
                 0x03 => self.write_gpr(rd, ((self.gpr[rt] as i32) >> shift) as u32),
-                0x08 => self.pc = self.gpr[rs],
-                0x09 => self.write_gpr(rd, self.pc),
+                0x08 => self.pending_branch = Some(self.gpr[rs]),
+                0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4)); self.pending_branch = Some(self.gpr[rs]); },
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
                 0x23 => self.write_gpr(rd, self.gpr[rs].wrapping_sub(self.gpr[rt])),
                 0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
@@ -51,13 +67,13 @@ impl IopCpu {
                 _ => return Err(IopError::Unsupported { pc, instruction }),
             },
             0x02 | 0x03 => {
-                if opcode == 0x03 { self.write_gpr(31, self.pc); }
-                self.pc = (self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2);
+                if opcode == 0x03 { self.write_gpr(31, self.pc.wrapping_add(4)); }
+                self.pending_branch = Some((self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2));
             }
             0x04 | 0x05 => {
                 let equal = self.gpr[rs] == self.gpr[rt];
                 if equal == (opcode == 0x04) {
-                    self.pc = self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32);
+                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
                 }
             }
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
@@ -69,14 +85,15 @@ impl IopCpu {
             0x0f => self.write_gpr(rt, (immediate as u32) << 16),
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) ;
-                self.write_gpr(rt, ram.read_u32(address)?);
+                self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
             }
             0x2b => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
-                ram.write_u32(address, self.gpr[rt])?;
+                IopMemory::write_u32(ram, address, self.gpr[rt])?;
             }
             _ => return Err(IopError::Unsupported { pc, instruction }),
         }
+        if let Some(target) = branch_from_previous { self.pc = target; }
         self.gpr[0] = 0;
         Ok(())
     }
@@ -93,6 +110,29 @@ mod tests {
         let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[1], 5);
+    }
+    #[test]
+    fn branch_executes_delay_slot_before_target() {
+        let mut ram = MemoryRegion::new(64);
+        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2).unwrap();
+        ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
+        ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 4);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 12);
+        assert_eq!(cpu.gpr[2], 7);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[3], 9);
+    }
+    #[test]
+    fn executes_through_iop_bus_mapping() {
+        let mut bus = ps2_bus::Ps2Bus::default();
+        bus.memory.iop_ram.write_u32(0, (9 << 26) | (1 << 16) | 42).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.step(&mut bus).unwrap();
+        assert_eq!(cpu.gpr[1], 42);
     }
     #[test]
     fn store_then_load_word() {
