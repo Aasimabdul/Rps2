@@ -36,11 +36,6 @@ pub struct Cpu {
     halted: bool,
 }
 
-impl Default for Cpu {
-    fn default() -> Self {
-        Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0, halted: false }
-    }
-}
 
 impl Cpu {
     pub fn new(entry_pc: u32) -> Self { Self { pc: entry_pc, ..Self::default() } }
