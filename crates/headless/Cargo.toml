@@ -1,0 +1,8 @@
+[package]
+name = "ps2-headless"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless compatibility-runner scaffold"
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+[package]
+name = "ps2-vu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "VU0/VU1 interpreter scaffold"
+[lints]
+workspace = true

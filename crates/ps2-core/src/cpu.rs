@@ -27,7 +27,7 @@ pub enum StepOutcome { Executed, Halted }
 
 /// Minimal MIPS-like state for synthetic tests.
 /// Not cycle-accurate and not a PS2 Emotion Engine implementation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Cpu {
     pub gpr: [u64; 32],
     pub hi: u64,
@@ -36,11 +36,6 @@ pub struct Cpu {
     halted: bool,
 }
 
-impl Default for Cpu {
-    fn default() -> Self {
-        Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0, halted: false }
-    }
-}
 
 impl Cpu {
     pub fn new(entry_pc: u32) -> Self { Self { pc: entry_pc, ..Self::default() } }

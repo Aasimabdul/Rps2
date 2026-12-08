@@ -1,0 +1,8 @@
+[package]
+name = "ps2-savestate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Versioned save-state container scaffold"
+[lints]
+workspace = true

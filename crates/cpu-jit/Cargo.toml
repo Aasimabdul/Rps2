@@ -1,0 +1,11 @@
+[package]
+name = "cpu-jit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Feature-gated JIT interface scaffold; no machine code emitted"
+[features]
+default = []
+jit = []
+[lints]
+workspace = true

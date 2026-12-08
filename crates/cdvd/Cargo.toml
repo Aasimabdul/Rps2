@@ -1,0 +1,8 @@
+[package]
+name = "ps2-cdvd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Read-only ISO sector access and ISO9660 signature inspection"
+[lints]
+workspace = true

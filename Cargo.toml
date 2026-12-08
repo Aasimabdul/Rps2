@@ -1,14 +1,23 @@
 [workspace]
 resolver = "2"
-members = ["crates/ps2-core", "crates/ps2-android"]
-
+members = [
+  "crates/ps2-core", "crates/ps2-android", "crates/memory",
+  "crates/cpu-ee", "crates/cpu-iop", "crates/cpu-jit", "crates/vu",
+  "crates/gs", "crates/spu2", "crates/bus", "crates/cdvd",
+  "crates/pad", "crates/savestate", "crates/plugin-api", "crates/patchedb",
+  "crates/headless", "crates/telemetry", "crates/crashreport", "crates/i18n",
+  "app/rustps2-cli",
+]
 [workspace.package]
 edition = "2021"
-license = "MIT"
-version = "0.1.0"
+license = "MIT OR Apache-2.0"
+version = "0.1.0-alpha.1"
 authors = ["RustPS2 contributors"]
-
-# Optimize native Rust code for ARM64 Android release builds.
+rust-version = "1.75"
+[workspace.lints.rust]
+unsafe_code = "forbid"
+[workspace.lints.clippy]
+all = "warn"
 [profile.release]
 opt-level = 3
 lto = true

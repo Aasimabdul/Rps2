@@ -1,0 +1,10 @@
+[package]
+name = "ps2-bus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Early PS2 bus, timer, interrupt and DMA models"
+[dependencies]
+ps2-memory = { path = "../memory" }
+[lints]
+workspace = true

@@ -1,45 +1,53 @@
 # RustPS2
 
-**Experimental research project — not a playable PS2 emulator yet.**
+**Experimental Rust research project — not yet a playable PlayStation 2 emulator.**
 
-RustPS2 is a from-scratch Rust learning project targeting Android ARM64, with a performance-first goal for devices such as the Samsung Galaxy A16 5G (4 GB RAM).
+RustPS2 is a from-scratch, workspace-based project for learning and implementing PS2 hardware emulation. It prioritizes correctness, ARM64 support, explicit subsystem boundaries, and reproducible testing. BIOS images and game ISOs must be supplied by the user; this repository does not distribute copyrighted firmware or games.
 
-## Current status
+## Current state
 
-This starter repository contains a small deterministic MIPS-style interpreter prototype for synthetic tests, basic CPU state and word-addressed memory abstractions, and an early Android onboarding UI. A minimal JNI bridge now lets the Android UI display a capability summary from Rust. The bridge is diagnostic only: it does **not** run PS2 instructions or boot games.
-
-The project does **not** yet emulate the full PlayStation 2 hardware, implement the Emotion Engine/IOP/VU/GS/SPU2, provide a working renderer/audio system, or include a JIT compiler. No FPS claims are made.
-
-## Principles
-
-1. Correctness before optimization.
-2. The interpreter is the reference for validating a future ARM64 JIT.
-3. Native 1× rendering is the first graphics target.
-4. Renderer selection should probe Vulkan and fall back to OpenGL ES only after implementation and testing.
-5. BIOS and game images are user-supplied; this repository does not distribute them.
-6. Benchmark results must identify device, build, workload and settings.
+Phase 1 bring-up scaffolding is being added while preserving the existing Android onboarding/JNI work and synthetic CPU prototype. New crates provide bounded memory regions, small interpreter subsets, timer/interrupt/DMA models, ISO sector reading, panic diagnostics, and a command-line inspection tool. These components are **not** a full EE/IOP implementation and cannot currently boot commercial games.
 
 ## Workspace
 
-- `crates/ps2-core`: early CPU/interpreter prototype and shared capability summary.
-- `crates/ps2-android`: minimal JNI diagnostic bridge for Android.
-- `apps/android`: Kotlin/Jetpack Compose onboarding UI with BIOS and game-folder selection. See [Android README](apps/android/README.md).
-- `benchmarks`: benchmark protocol and report template.
-- `docs`: milestones, architecture and licensing notes.
+- `crates/ps2-core`: original synthetic MIPS-style prototype (kept for compatibility).
+- `crates/memory`: bounded memory regions and PS2-sized RAM/scratchpad allocations.
+- `crates/cpu-ee`, `crates/cpu-iop`: early interpreter subsets; unsupported instructions return errors.
+- `crates/bus`: basic timer, interrupt-controller, and DMA channel models.
+- `crates/cdvd`: user-provided ISO sector reader and basic ISO9660 signature inspection.
+- `crates/crashreport`: local panic diagnostics.
+- `app/rustps2-cli`: ISO inspection and synthetic CPU trace CLI.
+- `crates/ps2-android`, `apps/android`: existing Android diagnostic bridge and UI.
 
-## Run tests
+## Build and test
 
-Install Rust stable, then run:
+Install stable Rust with rustfmt and clippy.
 
 ```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p ps2-core --release
+cargo run -p rustps2-cli -- --help
+cargo run -p rustps2-cli -- --iso /path/to/your-own-disc.iso --inspect-iso
 ```
 
-## Android status
+ISO inspection reports size, 2048-byte sector count, and whether the ISO9660 primary-volume-descriptor signature exists at LBA 16. It does not parse or run the PS2 boot executable.
 
-The Android shell has a minimal three-step UI (welcome notes → BIOS folder selection → game library listing), plus a safe JNI status wrapper. GitHub Actions is configured to build the ARM64 Rust bridge, run Rust tests, assemble a debug APK, and upload it as an artifact. The build must be checked in Actions before claiming it passed. See [Android build notes](docs/ANDROID_BUILD.md).
+## Android and future targets
+
+The existing Android shell offers BIOS/game-folder onboarding and a diagnostic status bridge; it does not yet execute PS2 firmware or render games. See [Android build notes](docs/ANDROID_BUILD.md). Desktop UI, wgpu renderer, audio, dynasm JIT, Android native rendering, and WASM are later-phase goals. Cross-compilation and APK builds must be verified in CI before being described as successful.
+
+## BIOS, games and privacy
+
+- Use only BIOS files and game images you are legally entitled to use.
+- BIOS files, ISOs, memory cards, save states, crash dumps, and JIT caches are local user data and must not be committed.
+- Telemetry is not implemented; future telemetry must be opt-in and disabled by default.
+- No online play or network services are part of v1.
+
+## Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md), [compatibility status](docs/COMPATIBILITY.md), and [patch format proposal](docs/PATCH_FORMAT.md).
 
 ## License
 
-Original starter code is licensed under MIT. Third-party components must retain their own licenses. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+Dual-licensed under MIT or Apache-2.0. See `LICENSE-MIT`, `LICENSE-APACHE`, and `THIRD_PARTY_NOTICES.md`.

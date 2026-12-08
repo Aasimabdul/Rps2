@@ -2,7 +2,7 @@
 //!
 //! This deliberately exposes diagnostics only. It does not claim to boot games.
 
-use jni::objects::{JClass, JString};
+use jni::objects::JClass;
 use jni::sys::jstring;
 use jni::JNIEnv;
 use std::ptr;
@@ -10,7 +10,7 @@ use std::ptr;
 /// Return a short, truthful capability summary for the Android UI.
 #[no_mangle]
 pub extern "system" fn Java_com_simbuild_rustps2_NativeCore_nativeCoreStatus(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
 ) -> jstring {
     let status = format!(
@@ -28,7 +28,7 @@ pub extern "system" fn Java_com_simbuild_rustps2_NativeCore_nativeCoreStatus(
 /// can be called through JNI. This is a development diagnostic, not a PS2 boot.
 #[no_mangle]
 pub extern "system" fn Java_com_simbuild_rustps2_NativeCore_nativeRunSyntheticDemo(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
 ) -> jstring {
     use ps2_core::{Cpu, Memory, StepOutcome};

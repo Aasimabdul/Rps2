@@ -1,0 +1,131 @@
+//! Early Emotion Engine interpreter subset. Delay slots, exceptions, MMI and COP execution are TODO.
+use ps2_memory::{MemoryError, MemoryRegion};
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EeError {
+    Memory(MemoryError),
+    Unsupported { pc: u32, instruction: u32 },
+}
+impl From<MemoryError> for EeError { fn from(error: MemoryError) -> Self { Self::Memory(error) } }
+impl fmt::Display for EeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Memory(error) => write!(f, "{error}"),
+            Self::Unsupported { pc, instruction } => write!(f, "unsupported EE instruction {instruction:#010x} at {pc:#010x}"),
+        }
+    }
+}
+impl std::error::Error for EeError {}
+
+#[derive(Debug, Clone)]
+pub struct EeCpu {
+    pub gpr: [u64; 32],
+    pub hi: u64,
+    pub lo: u64,
+    pub pc: u32,
+    pub cop0: [u32; 32],
+    pub fpr: [u64; 32],
+}
+impl Default for EeCpu {
+    fn default() -> Self {
+        Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, cop0: [0; 32], fpr: [0; 32] }
+    }
+}
+impl EeCpu {
+    /// Execute one instruction. This development interpreter intentionally omits MIPS delay slots.
+    pub fn step(&mut self, ram: &mut MemoryRegion) -> Result<(), EeError> {
+        let pc = self.pc;
+        let instruction = ram.read_u32(pc)?;
+        self.pc = self.pc.wrapping_add(4);
+        let opcode = instruction >> 26;
+        let rs = ((instruction >> 21) & 31) as usize;
+        let rt = ((instruction >> 16) & 31) as usize;
+        let rd = ((instruction >> 11) & 31) as usize;
+        let shift = (instruction >> 6) & 31;
+        let immediate = instruction as u16;
+        let signed_immediate = immediate as i16 as i64 as u64;
+        match opcode {
+            0x00 => match instruction & 63 {
+                0x00 => self.write_gpr(rd, self.gpr[rt] << shift),
+                0x02 => self.write_gpr(rd, self.gpr[rt] >> shift),
+                0x03 => self.write_gpr(rd, ((self.gpr[rt] as i64) >> shift) as u64),
+                0x08 => self.pc = self.gpr[rs] as u32,
+                0x09 => self.write_gpr(rd, self.pc as u64),
+                0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
+                0x23 => self.write_gpr(rd, self.gpr[rs].wrapping_sub(self.gpr[rt])),
+                0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
+                0x25 => self.write_gpr(rd, self.gpr[rs] | self.gpr[rt]),
+                0x26 => self.write_gpr(rd, self.gpr[rs] ^ self.gpr[rt]),
+                0x27 => self.write_gpr(rd, !(self.gpr[rs] | self.gpr[rt])),
+                0x2a => self.write_gpr(rd, ((self.gpr[rs] as i64) < (self.gpr[rt] as i64)) as u64),
+                0x2b => self.write_gpr(rd, (self.gpr[rs] < self.gpr[rt]) as u64),
+                _ => return Err(EeError::Unsupported { pc, instruction }),
+            },
+            0x02 | 0x03 => {
+                if opcode == 0x03 { self.write_gpr(31, self.pc as u64); }
+                self.pc = (self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2);
+            }
+            0x04 | 0x05 => {
+                let equal = self.gpr[rs] == self.gpr[rt];
+                if equal == (opcode == 0x04) {
+                    self.pc = self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32);
+                }
+            }
+            0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
+            0x0a => self.write_gpr(rt, ((self.gpr[rs] as i64) < (signed_immediate as i64)) as u64),
+            0x0b => self.write_gpr(rt, (self.gpr[rs] < signed_immediate) as u64),
+            0x0c => self.write_gpr(rt, self.gpr[rs] & immediate as u64),
+            0x0d => self.write_gpr(rt, self.gpr[rs] | immediate as u64),
+            0x0e => self.write_gpr(rt, self.gpr[rs] ^ immediate as u64),
+            0x0f => self.write_gpr(rt, (immediate as u64) << 16),
+            0x23 => {
+                let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
+                self.write_gpr(rt, ram.read_u32(address)? as i32 as i64 as u64);
+            }
+            0x2b => {
+                let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
+                ram.write_u32(address, self.gpr[rt] as u32)?;
+            }
+            _ => return Err(EeError::Unsupported { pc, instruction }),
+        }
+        self.gpr[0] = 0;
+        Ok(())
+    }
+
+    fn write_gpr(&mut self, index: usize, value: u64) {
+        if index != 0 { self.gpr[index] = value; }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn addiu_and_zero_register() {
+        let mut ram = MemoryRegion::new(32);
+        ram.write_u32(0, (9 << 26) | (1 << 16) | 7).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[1], 7);
+        assert_eq!(cpu.gpr[0], 0);
+    }
+    #[test]
+    fn store_then_load_word() {
+        let mut ram = MemoryRegion::new(128);
+        ram.write_u32(0, (0x2b << 26) | (1 << 16) | 64).unwrap();
+        ram.write_u32(4, (0x23 << 26) | (2 << 16) | 64).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.gpr[1] = 0x1234_abcd;
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[2], 0x1234_abcd);
+    }
+    #[test]
+    fn unsupported_instruction_is_reported() {
+        let mut ram = MemoryRegion::new(16);
+        ram.write_u32(0, 0xfc00_0000).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        assert!(matches!(cpu.step(&mut ram), Err(EeError::Unsupported { .. })));
+    }
+}
