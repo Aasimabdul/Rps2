@@ -1,19 +1,7 @@
-# Architecture notes
+# Architecture
 
-## Current prototype
+RustPS2 uses a Cargo workspace to keep hardware models and platform integrations separate. Existing `ps2-core` remains as a synthetic prototype; new `cpu-ee` and `cpu-iop` crates are independent early interpreter scaffolds. `memory` owns bounded RAM regions, `bus` models early timer/INTC/DMA state, and `cdvd` reads user-provided ISO sectors.
 
-The implemented component is a tiny synthetic MIPS-like interpreter and test memory. It is not cycle-accurate, does not implement branch delay slots or PS2-specific coprocessors, and cannot boot a PS2 BIOS or game.
+`plugin-api` defines renderer, audio, and input contracts so future implementations can be swapped without changing emulation-core interfaces. `gs`, `spu2`, `vu`, `cpu-jit`, and peripheral crates currently expose types/interfaces only; they do not implement hardware-complete behavior.
 
-## Planned dependency direction
-
-`frontend -> ps2-core -> hardware modules`
-
-Renderer and audio modules should consume explicit commands/events from the core and must not mutate CPU state unsafely. Keep timing and synchronization visible and testable.
-
-## Correctness strategy
-
-- Write unit tests for every implemented instruction.
-- Add property tests and reference vectors as implementation grows.
-- Keep a slow reference interpreter even after adding a JIT.
-- Compare interpreter and JIT architectural state after every test block.
-- Never treat FPS alone as correctness.
+BIOS ROM mapping, guest address translation, DMA transfers, cycle scheduling, instruction exceptions/delay slots, GS rendering, SPU2 mixing, JIT compilation, and the desktop UI remain future work. No crate should claim game boot support until a reproducible BIOS/game boot test passes.

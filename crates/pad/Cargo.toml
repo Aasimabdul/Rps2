@@ -1,0 +1,10 @@
+[package]
+name = "ps2-pad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "DualShock 2 input model scaffold"
+[dependencies]
+plugin-api = { path = "../plugin-api" }
+[lints]
+workspace = true

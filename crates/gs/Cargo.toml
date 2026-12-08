@@ -1,0 +1,10 @@
+[package]
+name = "ps2-gs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Graphics Synthesizer register and renderer scaffold"
+[dependencies]
+plugin-api = { path = "../plugin-api" }
+[lints]
+workspace = true

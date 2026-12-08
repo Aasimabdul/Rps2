@@ -1,0 +1,8 @@
+[package]
+name = "ps2-telemetry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Opt-in telemetry policy scaffolding; no networking"
+[lints]
+workspace = true
