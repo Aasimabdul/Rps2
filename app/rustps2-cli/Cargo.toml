@@ -1,0 +1,13 @@
+[package]
+name = "rustps2-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "RustPS2 ISO inspection and synthetic CPU trace CLI"
+[dependencies]
+ps2-cdvd = { path = "../../crates/cdvd" }
+ps2-crashreport = { path = "../../crates/crashreport" }
+ps2-memory = { path = "../../crates/memory" }
+cpu-ee = { path = "../../crates/cpu-ee" }
+[lints]
+workspace = true

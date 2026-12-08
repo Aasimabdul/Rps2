@@ -1,0 +1,8 @@
+[package]
+name = "ps2-bus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Early timer, interrupt and DMA models"
+[lints]
+workspace = true

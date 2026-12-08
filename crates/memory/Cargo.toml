@@ -1,0 +1,8 @@
+[package]
+name = "ps2-memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bounded memory regions and PS2 memory layout scaffold"
+[lints]
+workspace = true

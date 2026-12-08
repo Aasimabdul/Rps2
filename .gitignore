@@ -9,3 +9,10 @@ local.properties
 *.aab
 *.so
 .env
+*.iso
+*.bin
+*.dmp
+bios/
+saves/
+memory-cards/
+jit-cache/
