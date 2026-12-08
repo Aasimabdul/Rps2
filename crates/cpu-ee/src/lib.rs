@@ -99,8 +99,10 @@ impl EeCpu {
                     1 | 17 => !is_negative,
                     _ => return Err(EeError::Unsupported { pc, instruction }),
                 };
-                if rt == 16 || rt == 17 { self.write_gpr(31, self.pc.wrapping_add(4) as u64); }
-                if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
+                if take {
+                    if rt == 16 || rt == 17 { self.write_gpr(31, self.pc.wrapping_add(4) as u64); }
+                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
+                }
             }
             0x06 | 0x07 => {
                 let value = self.gpr[rs] as i64;
@@ -194,6 +196,23 @@ mod tests {
         assert_eq!(cpu.gpr[2], 7);
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[3], 9);
+    }
+
+    #[test]
+    fn bltzal_links_only_when_branch_is_taken() {
+        let instruction = (0x01 << 26) | (1 << 21) | (16 << 16) | 2;
+        let mut ram = MemoryRegion::new(32);
+        ram.write_u32(0, instruction).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.gpr[1] = 1;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[31], 0);
+        assert_eq!(cpu.pending_branch, None);
+        cpu.pc = 0;
+        cpu.gpr[1] = u64::MAX;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[31], 8);
+        assert_eq!(cpu.pending_branch, Some(12));
     }
 
     #[test]
