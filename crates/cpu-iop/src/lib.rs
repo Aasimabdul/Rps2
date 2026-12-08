@@ -127,6 +127,14 @@ mod tests {
         assert_eq!(cpu.gpr[3], 9);
     }
     #[test]
+    fn executes_through_iop_bus_mapping() {
+        let mut bus = ps2_bus::Ps2Bus::default();
+        bus.memory.iop_ram.write_u32(0, (9 << 26) | (1 << 16) | 42).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.step(&mut bus).unwrap();
+        assert_eq!(cpu.gpr[1], 42);
+    }
+    #[test]
     fn store_then_load_word() {
         let mut ram = MemoryRegion::new(128);
         ram.write_u32(0, (0x2b << 26) | (1 << 16) | 64).unwrap();
