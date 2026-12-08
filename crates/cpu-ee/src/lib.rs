@@ -5,6 +5,7 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EeError {
     Memory(MemoryError),
+    Bus(String),
     Unsupported { pc: u32, instruction: u32 },
 }
 impl From<MemoryError> for EeError { fn from(error: MemoryError) -> Self { Self::Memory(error) } }
@@ -12,11 +13,26 @@ impl fmt::Display for EeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Memory(error) => write!(f, "{error}"),
+            Self::Bus(error) => write!(f, "bus access failed: {error}"),
             Self::Unsupported { pc, instruction } => write!(f, "unsupported EE instruction {instruction:#010x} at {pc:#010x}"),
         }
     }
 }
 impl std::error::Error for EeError {}
+
+/// Memory interface consumed by the EE interpreter.
+pub trait EeMemory {
+    fn read_u32(&self, address: u32) -> Result<u32, EeError>;
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError>;
+}
+impl EeMemory for MemoryRegion {
+    fn read_u32(&self, address: u32) -> Result<u32, EeError> { MemoryRegion::read_u32(self, address).map_err(EeError::Memory) }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> { MemoryRegion::write_u32(self, address, value).map_err(EeError::Memory) }
+}
+impl EeMemory for ps2_bus::Ps2Bus {
+    fn read_u32(&self, address: u32) -> Result<u32, EeError> { self.read_ee_u32(address).map_err(|e| EeError::Bus(e.to_string())) }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> { self.write_ee_u32(address, value).map_err(|e| EeError::Bus(e.to_string())) }
+}
 
 #[derive(Debug, Clone)]
 pub struct EeCpu {
@@ -36,9 +52,9 @@ impl Default for EeCpu {
 }
 impl EeCpu {
     /// Execute one instruction, including the MIPS branch delay slot.
-    pub fn step(&mut self, ram: &mut MemoryRegion) -> Result<(), EeError> {
+    pub fn step(&mut self, ram: &mut impl EeMemory) -> Result<(), EeError> {
         let pc = self.pc;
-        let instruction = ram.read_u32(pc)?;
+        let instruction = EeMemory::read_u32(ram, pc)?;
         let branch_from_previous = self.pending_branch.take();
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
@@ -84,11 +100,11 @@ impl EeCpu {
             0x0f => self.write_gpr(rt, (immediate as u64) << 16),
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
-                self.write_gpr(rt, ram.read_u32(address)? as i32 as i64 as u64);
+                self.write_gpr(rt, EeMemory::read_u32(ram, address)? as i32 as i64 as u64);
             }
             0x2b => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
-                ram.write_u32(address, self.gpr[rt] as u32)?;
+                EeMemory::write_u32(ram, address, self.gpr[rt] as u32)?;
             }
             _ => return Err(EeError::Unsupported { pc, instruction }),
         }
