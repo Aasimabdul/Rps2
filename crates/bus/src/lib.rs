@@ -1,9 +1,108 @@
-//! Register-level scaffolding only; not cycle-accurate hardware.
-#[derive(Debug,Clone,Copy,Default)]pub struct Timer{pub counter:u32,pub compare:u32,pub enabled:bool,pub interrupt_pending:bool}
-impl Timer{pub fn tick(&mut self,cycles:u32){if !self.enabled{return}let old=self.counter;self.counter=self.counter.wrapping_add(cycles);if self.compare!=0&&(self.counter>=self.compare||self.counter<old){self.interrupt_pending=true}}pub fn acknowledge(&mut self){self.interrupt_pending=false}}
-#[derive(Debug,Clone,Copy,Default)]pub struct InterruptController{pub status:u32,pub mask:u32}
-impl InterruptController{pub fn raise(&mut self,line:u8){if line<32{self.status|=1u32<<line}}pub fn clear(&mut self,bits:u32){self.status&=!bits}pub fn pending(&self)->u32{self.status&self.mask}}
-#[derive(Debug,Clone,Copy,Default)]pub struct DmaChannel{pub madr:u32,pub qwc:u32,pub chcr:u32,pub active:bool}
-impl DmaChannel{pub fn start(&mut self,address:u32,quadwords:u32,control:u32){self.madr=address;self.qwc=quadwords;self.chcr=control;self.active=true}pub fn complete(&mut self){self.active=false;self.qwc=0;self.chcr&=!(1<<8)}}
-#[derive(Debug,Default)]pub struct DmaController{pub vif0:DmaChannel,pub vif1:DmaChannel,pub gif:DmaChannel,pub sif0:DmaChannel,pub sif1:DmaChannel,pub sif2:DmaChannel,pub spr:DmaChannel,pub ipu:DmaChannel}
-#[cfg(test)]mod tests{use super::*;#[test]fn timer_interrupt(){let mut t=Timer{counter:0,compare:10,enabled:true,interrupt_pending:false};t.tick(10);assert!(t.interrupt_pending)}#[test]fn interrupt_mask(){let mut i=InterruptController::default();i.raise(2);i.mask=1<<2;assert_eq!(i.pending(),4);i.clear(4);assert_eq!(i.pending(),0)}#[test]fn dma_complete(){let mut d=DmaChannel::default();d.start(0x1000,4,1<<8);d.complete();assert!(!d.active);assert_eq!(d.qwc,0)}}
+//! Early bus model with RAM/scratchpad address decoding; devices are not cycle-accurate.
+use ps2_memory::{MemoryError, MemoryRegion, Ps2Memory, EE_RAM_SIZE, EE_SCRATCHPAD_SIZE, IOP_RAM_SIZE};
+use std::fmt;
+
+pub const EE_RAM_MASK: u32 = (EE_RAM_SIZE as u32) - 1;
+pub const EE_SCRATCHPAD_BASE: u32 = 0x7000_0000;
+pub const IOP_RAM_BASE: u32 = 0x1c00_0000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BusError { Memory(MemoryError), UnmappedAddress(u32) }
+impl From<MemoryError> for BusError { fn from(value: MemoryError) -> Self { Self::Memory(value) } }
+impl fmt::Display for BusError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self { Self::Memory(e) => write!(f, "{e}"), Self::UnmappedAddress(a) => write!(f, "unmapped bus address {a:#010x}") }
+    }
+}
+impl std::error::Error for BusError {}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Timer { pub counter: u32, pub compare: u32, pub enabled: bool, pub interrupt_pending: bool }
+impl Timer {
+    pub fn tick(&mut self, cycles: u32) {
+        if !self.enabled { return; }
+        let old = self.counter;
+        self.counter = self.counter.wrapping_add(cycles);
+        if self.compare != 0 && (self.counter >= self.compare || self.counter < old) { self.interrupt_pending = true; }
+    }
+    pub fn acknowledge(&mut self) { self.interrupt_pending = false; }
+}
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InterruptController { pub status: u32, pub mask: u32 }
+impl InterruptController {
+    pub fn raise(&mut self, line: u8) { if line < 32 { self.status |= 1u32 << line; } }
+    pub fn clear(&mut self, bits: u32) { self.status &= !bits; }
+    pub fn pending(&self) -> u32 { self.status & self.mask }
+}
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DmaChannel { pub madr: u32, pub qwc: u32, pub chcr: u32, pub active: bool }
+impl DmaChannel {
+    pub fn start(&mut self, address: u32, quadwords: u32, control: u32) { self.madr = address; self.qwc = quadwords; self.chcr = control; self.active = true; }
+    pub fn complete(&mut self) { self.active = false; self.qwc = 0; self.chcr &= !(1 << 8); }
+}
+#[derive(Debug, Default)]
+pub struct DmaController {
+    pub vif0: DmaChannel, pub vif1: DmaChannel, pub gif: DmaChannel,
+    pub sif0: DmaChannel, pub sif1: DmaChannel, pub sif2: DmaChannel,
+    pub spr: DmaChannel, pub ipu: DmaChannel,
+}
+
+/// A simple bus shell. BIOS ROM, MMIO, cache behavior, and DMA data movement remain TODO.
+#[derive(Debug, Default)]
+pub struct Ps2Bus {
+    pub memory: Ps2Memory,
+    pub ee_timer: Timer,
+    pub iop_timer: Timer,
+    pub intc: InterruptController,
+    pub dma: DmaController,
+}
+impl Ps2Bus {
+    pub fn read_ee_u32(&self, address: u32) -> Result<u32, BusError> {
+        if (address >= EE_SCRATCHPAD_BASE) && (address - EE_SCRATCHPAD_BASE < EE_SCRATCHPAD_SIZE as u32) {
+            return Ok(self.memory.ee_scratchpad.read_u32(address - EE_SCRATCHPAD_BASE)?);
+        }
+        // EE RAM is visible through cached/uncached aliases in these segments.
+        let physical = address & 0x1fff_ffff;
+        if physical < EE_RAM_SIZE as u32 {
+            return Ok(self.memory.ee_ram.read_u32(physical)?);
+        }
+        Err(BusError::UnmappedAddress(address))
+    }
+    pub fn write_ee_u32(&mut self, address: u32, value: u32) -> Result<(), BusError> {
+        if (address >= EE_SCRATCHPAD_BASE) && (address - EE_SCRATCHPAD_BASE < EE_SCRATCHPAD_SIZE as u32) {
+            return Ok(self.memory.ee_scratchpad.write_u32(address - EE_SCRATCHPAD_BASE, value)?);
+        }
+        let physical = address & 0x1fff_ffff;
+        if physical < EE_RAM_SIZE as u32 {
+            return Ok(self.memory.ee_ram.write_u32(physical, value)?);
+        }
+        Err(BusError::UnmappedAddress(address))
+    }
+    pub fn read_iop_u32(&self, address: u32) -> Result<u32, BusError> {
+        let physical = address & 0x1fff_ffff;
+        if physical < IOP_RAM_SIZE as u32 { return Ok(self.memory.iop_ram.read_u32(physical)?); }
+        if (address >= IOP_RAM_BASE) && (address - IOP_RAM_BASE < IOP_RAM_SIZE as u32) {
+            return Ok(self.memory.iop_ram.read_u32(address - IOP_RAM_BASE)?);
+        }
+        Err(BusError::UnmappedAddress(address))
+    }
+    pub fn write_iop_u32(&mut self, address: u32, value: u32) -> Result<(), BusError> {
+        let physical = address & 0x1fff_ffff;
+        if physical < IOP_RAM_SIZE as u32 { return Ok(self.memory.iop_ram.write_u32(physical, value)?); }
+        if (address >= IOP_RAM_BASE) && (address - IOP_RAM_BASE < IOP_RAM_SIZE as u32) {
+            return Ok(self.memory.iop_ram.write_u32(address - IOP_RAM_BASE, value)?);
+        }
+        Err(BusError::UnmappedAddress(address))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn timer_interrupt() { let mut t=Timer{counter:0,compare:10,enabled:true,interrupt_pending:false}; t.tick(10); assert!(t.interrupt_pending); }
+    #[test] fn interrupt_mask() { let mut i=InterruptController::default(); i.raise(2); i.mask=1<<2; assert_eq!(i.pending(),4); i.clear(4); assert_eq!(i.pending(),0); }
+    #[test] fn dma_complete() { let mut d=DmaChannel::default(); d.start(0x1000,4,1<<8); d.complete(); assert!(!d.active); assert_eq!(d.qwc,0); }
+    #[test] fn ee_ram_aliases_share_storage() { let mut b=Ps2Bus::default(); b.write_ee_u32(0x100,0x12345678).unwrap(); assert_eq!(b.read_ee_u32(0x20000100).unwrap(),0x12345678); }
+    #[test] fn scratchpad_is_mapped() { let mut b=Ps2Bus::default(); b.write_ee_u32(EE_SCRATCHPAD_BASE,7).unwrap(); assert_eq!(b.read_ee_u32(EE_SCRATCHPAD_BASE).unwrap(),7); }
+    #[test] fn unmapped_addresses_fail() { let b=Ps2Bus::default(); assert!(matches!(b.read_ee_u32(0x10000000),Err(BusError::UnmappedAddress(_)))); }
+}
