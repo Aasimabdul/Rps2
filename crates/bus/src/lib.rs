@@ -106,10 +106,6 @@ impl Ps2Bus {
     }
     pub fn read_iop_u32(&self, address: u32) -> Result<u32, BusError> {
         let physical = address & 0x1fff_ffff;
-        // The IOP reset vector aliases the system BIOS ROM at 0xbfc0_0000.
-        if (EE_BIOS_BASE..EE_BIOS_BASE + 0x0040_0000).contains(&physical) {
-            return Ok(self.memory.bios_rom.read_u32(physical - EE_BIOS_BASE)?);
-        }
         if physical < IOP_RAM_SIZE as u32 { return Ok(self.memory.iop_ram.read_u32(physical)?); }
         if (address >= IOP_RAM_BASE) && (address - IOP_RAM_BASE < IOP_RAM_SIZE as u32) {
             return Ok(self.memory.iop_ram.read_u32(address - IOP_RAM_BASE)?);
@@ -118,9 +114,6 @@ impl Ps2Bus {
     }
     pub fn write_iop_u32(&mut self, address: u32, value: u32) -> Result<(), BusError> {
         let physical = address & 0x1fff_ffff;
-        if (EE_BIOS_BASE..EE_BIOS_BASE + 0x0040_0000).contains(&physical) {
-            return Err(BusError::Memory(MemoryError::ReadOnly));
-        }
         if physical < IOP_RAM_SIZE as u32 { return Ok(self.memory.iop_ram.write_u32(physical, value)?); }
         if (address >= IOP_RAM_BASE) && (address - IOP_RAM_BASE < IOP_RAM_SIZE as u32) {
             return Ok(self.memory.iop_ram.write_u32(address - IOP_RAM_BASE, value)?);
@@ -148,12 +141,6 @@ mod tests {
         b.memory.bios_rom = ps2_memory::BiosRom::from_bytes(vec![0x78, 0x56, 0x34, 0x12]).unwrap();
         assert_eq!(b.read_ee_u32(0xbfc0_0000).unwrap(), 0x1234_5678);
         assert!(matches!(b.write_ee_u32(0xbfc0_0000, 0), Err(BusError::Memory(MemoryError::ReadOnly))));
-    }
-    #[test] fn iop_reset_vector_reads_shared_bios_and_rejects_writes() {
-        let mut b = Ps2Bus::default();
-        b.memory.bios_rom = ps2_memory::BiosRom::from_bytes(vec![0x78, 0x56, 0x34, 0x12]).unwrap();
-        assert_eq!(b.read_iop_u32(0xbfc0_0000).unwrap(), 0x1234_5678);
-        assert!(matches!(b.write_iop_u32(0xbfc0_0000, 0), Err(BusError::Memory(MemoryError::ReadOnly))));
     }
     #[test] fn bios_rom_is_mapped_and_read_only() {
         let mut b = Ps2Bus::default();
