@@ -302,3 +302,40 @@ fn misaligned_instruction_fetch_uses_boot_vector_when_bev_is_set() {
     assert_eq!(cpu.cop0[14], 2);
     assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
 }
+
+#[test]
+fn unavailable_coprocessor_opcodes_raise_coprocessor_unusable() {
+    for opcode in 0x11..=0x13 {
+        let (mut cpu, mut ram) = cpu_with_instruction(opcode << 26);
+
+        cpu.step(&mut ram).unwrap();
+
+        assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR, "opcode {opcode:#x}");
+        assert_eq!(cpu.cop0[14], 0, "opcode {opcode:#x}");
+        assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 11, "opcode {opcode:#x}");
+        assert_eq!(
+            (cpu.cop0[13] >> 28) & 0x3,
+            opcode - 0x10,
+            "Cause.CE for opcode {opcode:#x}"
+        );
+        assert_eq!(cpu.cop0[13] & (1 << 31), 0, "opcode {opcode:#x}");
+        assert_eq!(cpu.pending_branch, None, "opcode {opcode:#x}");
+    }
+}
+
+#[test]
+fn unavailable_coprocessor_in_delay_slot_sets_bd_and_branch_epc() {
+    let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
+    // COP1 instruction in the delay slot of BEQ $zero,$zero,+2.
+    ram.write_u32(4, 0x4400_0000).unwrap();
+
+    cpu.step(&mut ram).unwrap();
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 11);
+    assert_eq!((cpu.cop0[13] >> 28) & 0x3, 1); // COP1 encoded in Cause.CE.
+    assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.pending_branch, None);
+}

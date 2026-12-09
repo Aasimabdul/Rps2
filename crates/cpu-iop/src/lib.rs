@@ -267,6 +267,14 @@ impl IopCpu {
                     );
                 }
             }
+            // The IOP has COP0 but no usable COP1/COP2/COP3; attempting
+            // those instructions raises Coprocessor Unusable (ExcCode 11).
+            0x11..=0x13 => {
+                self.enter_exception(pc, 11, branch_from_previous.is_some());
+                // Cause.CE identifies the unusable coprocessor (COP1=1, COP2=2, COP3=3).
+                self.cop0[13] = (self.cop0[13] & !(0x3 << 28)) | ((opcode - 0x10) << 28);
+                branch_from_previous = None;
+            }
             // R3000A COP0 moves and RFE status-stack restore.
             0x10 => match rs {
                 0x00 => self.write_gpr(rt, self.cop0[rd]), // MFC0
