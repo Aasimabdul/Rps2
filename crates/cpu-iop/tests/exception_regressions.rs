@@ -319,7 +319,7 @@ fn invalid_cop0_operation_enters_reserved_instruction_exception() {
     assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10);
     assert_eq!(cpu.cop0[13] & (1 << 31), 0);
     // Exception entry pushes the current low Status stack.
-    assert_eq!(cpu.cop0[12] & 0x3f, 0x35);
+    assert_eq!(cpu.cop0[12] & 0x3f, 0x14);
     assert_eq!(cpu.pending_branch, None);
 }
 
