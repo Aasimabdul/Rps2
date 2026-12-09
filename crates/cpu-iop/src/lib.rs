@@ -532,7 +532,7 @@ mod tests {
         // Little-endian merge semantics, with the register's untouched bytes
         // initialized to a pattern that makes accidental clobbering visible.
         let lwl_expected = [0x11bb_ccdd, 0x2211_ccdd, 0x3322_11dd, 0x4433_2211];
-        let lwr_expected = [0x4433_2211, 0xaabb_cc22, 0xaabb_4433, 0xaabb_cc44];
+        let lwr_expected = [0x4433_2211, 0xaa44_3322, 0xaabb_4433, 0xaabb_cc44];
 
         for offset in 0..4u32 {
             let mut ram = MemoryRegion::new(32);
