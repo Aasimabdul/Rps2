@@ -188,7 +188,7 @@ impl IopCpu {
                 _ => {
                     self.enter_exception(pc, 10);
                     branch_from_previous = None;
-                },
+                }
             },
             0x02 | 0x03 => {
                 if opcode == 0x03 {
@@ -254,7 +254,7 @@ impl IopCpu {
                 _ => {
                     self.enter_exception(pc, 10);
                     branch_from_previous = None;
-                },
+                }
             },
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(
@@ -354,7 +354,7 @@ impl IopCpu {
             _ => {
                 self.enter_exception(pc, 10);
                 branch_from_previous = None;
-            },
+            }
         }
         if let Some(target) = branch_from_previous {
             self.pc = target;
