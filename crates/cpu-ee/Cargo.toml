@@ -7,5 +7,6 @@ description = "Early Emotion Engine interpreter scaffold"
 [dependencies]
 ps2-memory = { path = "../memory" }
 ps2-bus = { path = "../bus" }
+ps2-hash = { path = "../hash" }
 [lints]
 workspace = true

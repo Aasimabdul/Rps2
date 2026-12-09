@@ -86,7 +86,18 @@ pub struct IopCpu {
     pub pc: u32,
     pub pending_branch: Option<u32>,
     pub cop0: [u32; 32],
+    /// Number of `step` calls that returned `Ok`, including steps that entered
+    /// an exception. Steps that returned `Err` are not counted.
+    pub instructions_executed: u64,
 }
+
+/// Cycles charged per executed step by the deterministic timing model.
+///
+/// This is an intentionally approximate, fixed cost. It does not model memory
+/// wait states, cache behavior, bus contention, or multiply/divide latency, so
+/// it must not be read as R3000A hardware timing.
+pub const CYCLES_PER_INSTRUCTION: u64 = 1;
+
 impl Default for IopCpu {
     fn default() -> Self {
         Self {
@@ -96,12 +107,55 @@ impl Default for IopCpu {
             pc: 0xbfc0_0000,
             pending_branch: None,
             cop0: [0; 32],
+            instructions_executed: 0,
         }
     }
 }
 impl IopCpu {
     /// Execute one instruction, including the MIPS branch delay slot.
+    ///
+    /// Increments `instructions_executed` when the step returns `Ok`.
     pub fn step(&mut self, ram: &mut impl IopMemory) -> Result<(), IopError> {
+        self.step_inner(ram)?;
+        self.instructions_executed = self.instructions_executed.wrapping_add(1);
+        Ok(())
+    }
+
+    /// Cycles elapsed under the fixed [`CYCLES_PER_INSTRUCTION`] model.
+    pub fn cycles(&self) -> u64 {
+        self.instructions_executed
+            .wrapping_mul(CYCLES_PER_INSTRUCTION)
+    }
+
+    /// FNV-1a 64 hash of the architectural state (GPRs, HI/LO, PC, pending
+    /// branch, COP0). Little-endian fields in a fixed order after the domain
+    /// tag `IOPCPU1\0`. Execution counters are excluded and compared separately.
+    pub fn state_hash(&self) -> u64 {
+        let mut hasher = ps2_hash::Fnv1a64::new();
+        hasher.write_bytes(b"IOPCPU1\0");
+        for value in self.gpr {
+            hasher.write_u32(value);
+        }
+        hasher.write_u32(self.hi);
+        hasher.write_u32(self.lo);
+        hasher.write_u32(self.pc);
+        match self.pending_branch {
+            Some(target) => {
+                hasher.write_u8(1);
+                hasher.write_u32(target);
+            }
+            None => {
+                hasher.write_u8(0);
+                hasher.write_u32(0);
+            }
+        }
+        for value in self.cop0 {
+            hasher.write_u32(value);
+        }
+        hasher.finish()
+    }
+
+    fn step_inner(&mut self, ram: &mut impl IopMemory) -> Result<(), IopError> {
         let pc = self.pc;
         let mut branch_from_previous = self.pending_branch.take();
         if pc & 3 != 0 {
