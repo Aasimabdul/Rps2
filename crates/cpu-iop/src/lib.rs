@@ -351,7 +351,10 @@ impl IopCpu {
                 let old = IopMemory::read_u32(ram, base)?;
                 IopMemory::write_u32(ram, base, (old & preserve) | (self.gpr[rt] << shift))?;
             }
-            _ => { self.enter_exception(pc, 10); branch_from_previous = None; },
+            _ => {
+                self.enter_exception(pc, 10);
+                branch_from_previous = None;
+            },
         }
         if let Some(target) = branch_from_previous {
             self.pc = target;
