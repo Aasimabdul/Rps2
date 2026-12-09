@@ -352,7 +352,11 @@ impl IopCpu {
     /// Enter an R3000A exception for an instruction at `pc`.
     fn enter_exception(&mut self, pc: u32, exception_code: u32) {
         let status = self.cop0[12];
-        let vector = if status & (1 << 22) != 0 { 0xbfc0_0180 } else { 0x8000_0080 };
+        let vector = if status & (1 << 22) != 0 {
+            0xbfc0_0180
+        } else {
+            0x8000_0080
+        };
         self.cop0[14] = pc;
         self.cop0[13] = (self.cop0[13] & !0x7c) | ((exception_code & 0x1f) << 2);
         self.cop0[12] = (status & !0x3f) | ((status << 2) & 0x3f);
@@ -650,7 +654,10 @@ mod tests {
         for (instruction, code) in [(0x0000_000c, 8), (0x0000_000d, 9)] {
             let mut ram = MemoryRegion::new(16);
             ram.write_u32(0, instruction).unwrap();
-            let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+            let mut cpu = IopCpu {
+                pc: 0,
+                ..IopCpu::default()
+            };
             cpu.cop0[12] = 0x3f;
             cpu.step(&mut ram).unwrap();
             assert_eq!(cpu.pc, 0x8000_0080);
