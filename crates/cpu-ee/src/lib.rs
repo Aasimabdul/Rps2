@@ -103,6 +103,38 @@ impl EeCpu {
                 0x12 => self.write_gpr(rd, self.lo),
                 0x11 => self.hi = self.gpr[rs],
                 0x13 => self.lo = self.gpr[rs],
+                // R5900 word multiply/divide operations update HI/LO.
+                0x18 => {
+                    let product = (self.gpr[rs] as u32 as i32 as i64)
+                        .wrapping_mul(self.gpr[rt] as u32 as i32 as i64) as u64;
+                    self.lo = product as u32 as i32 as i64 as u64;
+                    self.hi = ((product >> 32) as u32 as i32 as i64) as u64;
+                }
+                0x19 => {
+                    let product = (self.gpr[rs] as u32 as u64)
+                        .wrapping_mul(self.gpr[rt] as u32 as u64);
+                    self.lo = product as u32 as i32 as i64 as u64;
+                    self.hi = ((product >> 32) as u32 as i32 as i64) as u64;
+                }
+                0x1a => {
+                    let dividend = self.gpr[rs] as u32 as i32;
+                    let divisor = self.gpr[rt] as u32 as i32;
+                    let (quotient, remainder) = if divisor == 0 {
+                        (if dividend < 0 { 1 } else { -1 }, dividend)
+                    } else if dividend == i32::MIN && divisor == -1 {
+                        (i32::MIN, 0)
+                    } else {
+                        (dividend / divisor, dividend % divisor)
+                    };
+                    self.lo = quotient as i64 as u64;
+                    self.hi = remainder as i64 as u64;
+                }
+                0x1b => {
+                    let dividend = self.gpr[rs] as u32;
+                    let divisor = self.gpr[rt] as u32;
+                    self.lo = if divisor == 0 { -1i32 as i64 as u64 } else { (dividend / divisor) as i32 as i64 as u64 };
+                    self.hi = if divisor == 0 { dividend as i32 as i64 as u64 } else { (dividend % divisor) as i32 as i64 as u64 };
+                }
                 0x08 => self.pending_branch = Some(self.gpr[rs] as u32),
                 0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4) as u64); self.pending_branch = Some(self.gpr[rs] as u32); },
                 0x21 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64),
