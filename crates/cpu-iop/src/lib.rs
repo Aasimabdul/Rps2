@@ -185,7 +185,10 @@ impl IopCpu {
                 0x27 => self.write_gpr(rd, !(self.gpr[rs] | self.gpr[rt])),
                 0x2a => self.write_gpr(rd, ((self.gpr[rs] as i32) < (self.gpr[rt] as i32)) as u32),
                 0x2b => self.write_gpr(rd, (self.gpr[rs] < self.gpr[rt]) as u32),
-                _ => { self.enter_exception(pc, 10); branch_from_previous = None; },
+                _ => {
+                    self.enter_exception(pc, 10);
+                    branch_from_previous = None;
+                },
             },
             0x02 | 0x03 => {
                 if opcode == 0x03 {
@@ -209,7 +212,11 @@ impl IopCpu {
                 let take = match rt {
                     0 | 16 => is_negative,
                     1 | 17 => !is_negative,
-                    _ => { self.enter_exception(pc, 10); branch_from_previous = None; },
+                    _ => {
+                        self.enter_exception(pc, 10);
+                        branch_from_previous = None;
+                        false
+                    }
                 };
                 if take {
                     if rt == 16 || rt == 17 {
