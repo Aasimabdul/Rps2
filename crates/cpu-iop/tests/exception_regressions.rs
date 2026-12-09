@@ -67,7 +67,6 @@ fn rfe_restores_previous_status_stack_bits() {
     assert_eq!(cpu.cop0[12], 0x3f);
 }
 
-
 #[test]
 fn break_sets_breakpoint_exception_code() {
     let (mut cpu, mut ram) = cpu_with_instruction(0x0000_000d);
@@ -94,8 +93,10 @@ fn bev_selects_boot_exception_vector_and_status_pushes_mode_stack() {
 fn cop0_mfc0_and_mtc0_move_register_values() {
     let mut ram = MemoryRegion::new(32);
     // MFC0 $t0, Status; MTC0 $t1, Status
-    ram.write_u32(0, (0x10 << 26) | (8 << 16) | (12 << 11)).unwrap();
-    ram.write_u32(4, (0x10 << 26) | (4 << 21) | (9 << 16) | (12 << 11)).unwrap();
+    ram.write_u32(0, (0x10 << 26) | (8 << 16) | (12 << 11))
+        .unwrap();
+    ram.write_u32(4, (0x10 << 26) | (4 << 21) | (9 << 16) | (12 << 11))
+        .unwrap();
     let mut cpu = IopCpu {
         pc: 0,
         ..IopCpu::default()
