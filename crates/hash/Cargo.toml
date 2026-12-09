@@ -1,0 +1,8 @@
+[package]
+name = "ps2-hash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Stable non-cryptographic FNV-1a 64-bit hashing for deterministic state comparison"
+[lints]
+workspace = true

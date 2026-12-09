@@ -19,7 +19,7 @@
 | Loads | LB, LBU, LH, LHU, LW, LWL, LWR | `instruction_families.rs`; alignment regressions in `exception_regressions.rs` |
 | Stores | SB, SH, SW, SWL, SWR | `instruction_families.rs`; alignment regressions in `exception_regressions.rs` |
 | COP0 | MFC0, MTC0, RFE | `exception_regressions.rs` |
-| COP1/COP2/COP3 opcodes | Unusable-coprocessor exception path is being added in PR #40; not part of this base revision | PR #40 adds regressions for ExcCode 11 and delay-slot BD/EPC |
+| COP1/COP2/COP3 opcodes (0x11–0x13) | Coprocessor Unusable exception with Cause.CE set to 1/2/3 | `exception_regressions.rs`, including delay-slot BD/EPC |
 | Exceptions | Address error (load/fetch and store), syscall, breakpoint, reserved instruction, signed overflow; general/BEV vectors; EPC, Cause.ExcCode/BD; Status mode-stack push and RFE restore | `exception_regressions.rs` |
 
 ## Exception behavior currently covered
@@ -33,6 +33,7 @@ Exception codes below are the R3000A Cause.ExcCode values exercised by the curre
 | 8 | Syscall | General vector, EPC/Cause, and delay-slot BD/EPC |
 | 9 | Breakpoint | Cause code and non-delay-slot BD clearing |
 | 10 | Reserved Instruction | Unknown SPECIAL/opcode path and invalid COP0 operation |
+| 11 | Coprocessor Unusable | Opcodes 0x11–0x13 with Cause.CE, and in a delay slot |
 | 12 | Overflow | ADDI/ADD/SUB overflow and delay-slot ADDI |
 
 Exception entry currently records EPC as the faulting instruction PC, or the branch PC when the fault occurs in a delay slot; sets Cause.BD for delay-slot faults; clears pending branch state; selects the BEV boot vector when Status.BEV is set; and pushes the low Status mode/interrupt stack bits. This is an implementation summary, not a claim of complete architectural conformance.
@@ -44,7 +45,7 @@ Exception entry currently records EPC as the faulting instruction PC, or the bra
 - TLB/refill and other platform-specific exceptions are not implemented/validated as a complete system.
 - Address-error coverage is representative, not exhaustive across all load/store opcodes, branch forms, and bus faults.
 - Delay-slot exception coverage is focused, not exhaustive across all exception classes and branch forms.
-- COP1/COP2/COP3 unusable exception handling is proposed in PR #40 and must be re-verified after merge.
+- Coprocessor load/store opcodes (LWCz/SWCz) are not specifically handled or validated; Coprocessor Unusable behavior is covered only for opcodes 0x11–0x13.
 - No identified, hashed legal IOP test ROM/homebrew run or repeatable boot trace is recorded here.
 - Instruction/cycle accounting and deterministic trace/register/RAM-hash comparison against a reference are not established.
 - MMIO, timer/interrupt integration, and DMA data movement remain separate system-bus acceptance gaps.

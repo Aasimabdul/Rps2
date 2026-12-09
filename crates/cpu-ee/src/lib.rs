@@ -88,7 +88,18 @@ pub struct EeCpu {
     pub pending_branch: Option<u32>,
     pub cop0: [u32; 32],
     pub fpr: [u64; 32],
+    /// Number of `step` calls that returned `Ok`. Steps that returned `Err`
+    /// (for example unsupported instructions) are not counted.
+    pub instructions_executed: u64,
 }
+
+/// Cycles charged per executed step by the deterministic timing model.
+///
+/// This is an intentionally approximate, fixed cost. It does not model the
+/// dual-issue pipeline, caches, memory latency, or multiply/divide latency, so
+/// it must not be read as Emotion Engine hardware timing.
+pub const CYCLES_PER_INSTRUCTION: u64 = 1;
+
 impl Default for EeCpu {
     fn default() -> Self {
         Self {
@@ -99,12 +110,59 @@ impl Default for EeCpu {
             pending_branch: None,
             cop0: [0; 32],
             fpr: [0; 32],
+            instructions_executed: 0,
         }
     }
 }
 impl EeCpu {
     /// Execute one instruction, including the MIPS branch delay slot.
+    ///
+    /// Increments `instructions_executed` when the step returns `Ok`.
     pub fn step(&mut self, ram: &mut impl EeMemory) -> Result<(), EeError> {
+        self.step_inner(ram)?;
+        self.instructions_executed = self.instructions_executed.wrapping_add(1);
+        Ok(())
+    }
+
+    /// Cycles elapsed under the fixed [`CYCLES_PER_INSTRUCTION`] model.
+    pub fn cycles(&self) -> u64 {
+        self.instructions_executed
+            .wrapping_mul(CYCLES_PER_INSTRUCTION)
+    }
+
+    /// FNV-1a 64 hash of the architectural state (GPRs, HI/LO, PC, pending
+    /// branch, COP0, FPRs). Little-endian fields in a fixed order after the
+    /// domain tag `EECPU1\0\0`. Execution counters are excluded and compared
+    /// separately.
+    pub fn state_hash(&self) -> u64 {
+        let mut hasher = ps2_hash::Fnv1a64::new();
+        hasher.write_bytes(b"EECPU1\0\0");
+        for value in self.gpr {
+            hasher.write_u64(value);
+        }
+        hasher.write_u64(self.hi);
+        hasher.write_u64(self.lo);
+        hasher.write_u32(self.pc);
+        match self.pending_branch {
+            Some(target) => {
+                hasher.write_u8(1);
+                hasher.write_u32(target);
+            }
+            None => {
+                hasher.write_u8(0);
+                hasher.write_u32(0);
+            }
+        }
+        for value in self.cop0 {
+            hasher.write_u32(value);
+        }
+        for value in self.fpr {
+            hasher.write_u64(value);
+        }
+        hasher.finish()
+    }
+
+    fn step_inner(&mut self, ram: &mut impl EeMemory) -> Result<(), EeError> {
         let pc = self.pc;
         let instruction = EeMemory::read_u32(ram, pc)?;
         let branch_from_previous = self.pending_branch.take();
