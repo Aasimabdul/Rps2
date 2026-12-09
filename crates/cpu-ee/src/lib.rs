@@ -8,13 +8,20 @@ pub enum EeError {
     Bus(String),
     Unsupported { pc: u32, instruction: u32 },
 }
-impl From<MemoryError> for EeError { fn from(error: MemoryError) -> Self { Self::Memory(error) } }
+impl From<MemoryError> for EeError {
+    fn from(error: MemoryError) -> Self {
+        Self::Memory(error)
+    }
+}
 impl fmt::Display for EeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Memory(error) => write!(f, "{error}"),
             Self::Bus(error) => write!(f, "bus access failed: {error}"),
-            Self::Unsupported { pc, instruction } => write!(f, "unsupported EE instruction {instruction:#010x} at {pc:#010x}"),
+            Self::Unsupported { pc, instruction } => write!(
+                f,
+                "unsupported EE instruction {instruction:#010x} at {pc:#010x}"
+            ),
         }
     }
 }
@@ -53,12 +60,22 @@ pub trait EeMemory {
     }
 }
 impl EeMemory for MemoryRegion {
-    fn read_u32(&self, address: u32) -> Result<u32, EeError> { MemoryRegion::read_u32(self, address).map_err(EeError::Memory) }
-    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> { MemoryRegion::write_u32(self, address, value).map_err(EeError::Memory) }
+    fn read_u32(&self, address: u32) -> Result<u32, EeError> {
+        MemoryRegion::read_u32(self, address).map_err(EeError::Memory)
+    }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> {
+        MemoryRegion::write_u32(self, address, value).map_err(EeError::Memory)
+    }
 }
 impl EeMemory for ps2_bus::Ps2Bus {
-    fn read_u32(&self, address: u32) -> Result<u32, EeError> { self.read_ee_u32(address).map_err(|e| EeError::Bus(e.to_string())) }
-    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> { self.write_ee_u32(address, value).map_err(|e| EeError::Bus(e.to_string())) }
+    fn read_u32(&self, address: u32) -> Result<u32, EeError> {
+        self.read_ee_u32(address)
+            .map_err(|e| EeError::Bus(e.to_string()))
+    }
+    fn write_u32(&mut self, address: u32, value: u32) -> Result<(), EeError> {
+        self.write_ee_u32(address, value)
+            .map_err(|e| EeError::Bus(e.to_string()))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -74,7 +91,15 @@ pub struct EeCpu {
 }
 impl Default for EeCpu {
     fn default() -> Self {
-        Self { gpr: [0; 32], hi: 0, lo: 0, pc: 0xbfc0_0000, pending_branch: None, cop0: [0; 32], fpr: [0; 32] }
+        Self {
+            gpr: [0; 32],
+            hi: 0,
+            lo: 0,
+            pc: 0xbfc0_0000,
+            pending_branch: None,
+            cop0: [0; 32],
+            fpr: [0; 32],
+        }
     }
 }
 impl EeCpu {
@@ -94,11 +119,20 @@ impl EeCpu {
         match opcode {
             0x00 => match instruction & 63 {
                 0x00 => self.write_gpr(rd, ((self.gpr[rt] as u32) << shift) as i32 as i64 as u64),
-                0x04 => self.write_gpr(rd, ((self.gpr[rt] as u32) << (self.gpr[rs] as u32 & 31)) as i32 as i64 as u64),
+                0x04 => self.write_gpr(
+                    rd,
+                    ((self.gpr[rt] as u32) << (self.gpr[rs] as u32 & 31)) as i32 as i64 as u64,
+                ),
                 0x02 => self.write_gpr(rd, ((self.gpr[rt] as u32) >> shift) as i32 as i64 as u64),
-                0x06 => self.write_gpr(rd, ((self.gpr[rt] as u32) >> (self.gpr[rs] as u32 & 31)) as i32 as i64 as u64),
+                0x06 => self.write_gpr(
+                    rd,
+                    ((self.gpr[rt] as u32) >> (self.gpr[rs] as u32 & 31)) as i32 as i64 as u64,
+                ),
                 0x03 => self.write_gpr(rd, (((self.gpr[rt] as u32 as i32) >> shift) as i64) as u64),
-                0x07 => self.write_gpr(rd, (((self.gpr[rt] as u32 as i32) >> (self.gpr[rs] as u32 & 31)) as i64) as u64),
+                0x07 => self.write_gpr(
+                    rd,
+                    (((self.gpr[rt] as u32 as i32) >> (self.gpr[rs] as u32 & 31)) as i64) as u64,
+                ),
                 0x10 => self.write_gpr(rd, self.hi),
                 0x12 => self.write_gpr(rd, self.lo),
                 0x11 => self.hi = self.gpr[rs],
@@ -106,13 +140,14 @@ impl EeCpu {
                 // R5900 word multiply/divide operations update HI/LO.
                 0x18 => {
                     let product = (self.gpr[rs] as u32 as i32 as i64)
-                        .wrapping_mul(self.gpr[rt] as u32 as i32 as i64) as u64;
+                        .wrapping_mul(self.gpr[rt] as u32 as i32 as i64)
+                        as u64;
                     self.lo = product as u32 as i32 as i64 as u64;
                     self.hi = ((product >> 32) as u32 as i32 as i64) as u64;
                 }
                 0x19 => {
-                    let product = (self.gpr[rs] as u32 as u64)
-                        .wrapping_mul(self.gpr[rt] as u32 as u64);
+                    let product =
+                        (self.gpr[rs] as u32 as u64).wrapping_mul(self.gpr[rt] as u32 as u64);
                     self.lo = product as u32 as i32 as i64 as u64;
                     self.hi = ((product >> 32) as u32 as i32 as i64) as u64;
                 }
@@ -132,13 +167,24 @@ impl EeCpu {
                 0x1b => {
                     let dividend = self.gpr[rs] as u32;
                     let divisor = self.gpr[rt] as u32;
-                    self.lo = if divisor == 0 { -1i32 as i64 as u64 } else { (dividend / divisor) as i32 as i64 as u64 };
-                    self.hi = if divisor == 0 { dividend as i32 as i64 as u64 } else { (dividend % divisor) as i32 as i64 as u64 };
+                    self.lo =
+                        dividend.checked_div(divisor).unwrap_or(u32::MAX) as i32 as i64 as u64;
+                    self.hi =
+                        dividend.checked_rem(divisor).unwrap_or(dividend) as i32 as i64 as u64;
                 }
                 0x08 => self.pending_branch = Some(self.gpr[rs] as u32),
-                0x09 => { self.write_gpr(rd, self.pc.wrapping_add(4) as u64); self.pending_branch = Some(self.gpr[rs] as u32); },
-                0x21 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64),
-                0x23 => self.write_gpr(rd, ((self.gpr[rs] as u32).wrapping_sub(self.gpr[rt] as u32)) as i32 as i64 as u64),
+                0x09 => {
+                    self.write_gpr(rd, self.pc.wrapping_add(4) as u64);
+                    self.pending_branch = Some(self.gpr[rs] as u32);
+                }
+                0x21 => self.write_gpr(
+                    rd,
+                    ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64,
+                ),
+                0x23 => self.write_gpr(
+                    rd,
+                    ((self.gpr[rs] as u32).wrapping_sub(self.gpr[rt] as u32)) as i32 as i64 as u64,
+                ),
                 0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
                 0x25 => self.write_gpr(rd, self.gpr[rs] | self.gpr[rt]),
                 0x26 => self.write_gpr(rd, self.gpr[rs] ^ self.gpr[rt]),
@@ -148,13 +194,19 @@ impl EeCpu {
                 _ => return Err(EeError::Unsupported { pc, instruction }),
             },
             0x02 | 0x03 => {
-                if opcode == 0x03 { self.write_gpr(31, self.pc.wrapping_add(4) as u64); }
-                self.pending_branch = Some((self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2));
+                if opcode == 0x03 {
+                    self.write_gpr(31, self.pc.wrapping_add(4) as u64);
+                }
+                self.pending_branch =
+                    Some((self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2));
             }
             0x04 | 0x05 => {
                 let equal = self.gpr[rs] == self.gpr[rt];
                 if equal == (opcode == 0x04) {
-                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
+                    self.pending_branch = Some(
+                        self.pc
+                            .wrapping_add(((immediate as i16 as i32) << 2) as u32),
+                    );
                 }
             }
             0x01 => {
@@ -166,18 +218,38 @@ impl EeCpu {
                     _ => return Err(EeError::Unsupported { pc, instruction }),
                 };
                 if take {
-                    if rt == 16 || rt == 17 { self.write_gpr(31, self.pc.wrapping_add(4) as u64); }
-                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
+                    if rt == 16 || rt == 17 {
+                        self.write_gpr(31, self.pc.wrapping_add(4) as u64);
+                    }
+                    self.pending_branch = Some(
+                        self.pc
+                            .wrapping_add(((immediate as i16 as i32) << 2) as u32),
+                    );
                 }
             }
             0x06 | 0x07 => {
                 let value = self.gpr[rs] as i64;
-                let take = if opcode == 0x06 { value <= 0 } else { value > 0 };
-                if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
+                let take = if opcode == 0x06 {
+                    value <= 0
+                } else {
+                    value > 0
+                };
+                if take {
+                    self.pending_branch = Some(
+                        self.pc
+                            .wrapping_add(((immediate as i16 as i32) << 2) as u32),
+                    );
+                }
             }
-            0x09 => self.write_gpr(rt, ((self.gpr[rs] as u32).wrapping_add(signed_immediate as u32)) as i32 as i64 as u64),
+            0x09 => self.write_gpr(
+                rt,
+                ((self.gpr[rs] as u32).wrapping_add(signed_immediate as u32)) as i32 as i64 as u64,
+            ),
             0x19 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
-            0x0a => self.write_gpr(rt, ((self.gpr[rs] as i64) < (signed_immediate as i64)) as u64),
+            0x0a => self.write_gpr(
+                rt,
+                ((self.gpr[rs] as i64) < (signed_immediate as i64)) as u64,
+            ),
             0x0b => self.write_gpr(rt, (self.gpr[rs] < signed_immediate) as u64),
             0x0c => self.write_gpr(rt, self.gpr[rs] & immediate as u64),
             0x0d => self.write_gpr(rt, self.gpr[rs] | immediate as u64),
@@ -186,12 +258,26 @@ impl EeCpu {
             0x20 | 0x24 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
                 let value = EeMemory::read_u8(ram, address)?;
-                self.write_gpr(rt, if opcode == 0x20 { (value as i8 as i64) as u64 } else { value as u64 });
+                self.write_gpr(
+                    rt,
+                    if opcode == 0x20 {
+                        (value as i8 as i64) as u64
+                    } else {
+                        value as u64
+                    },
+                );
             }
             0x21 | 0x25 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
                 let value = EeMemory::read_u16(ram, address)?;
-                self.write_gpr(rt, if opcode == 0x21 { (value as i16 as i64) as u64 } else { value as u64 });
+                self.write_gpr(
+                    rt,
+                    if opcode == 0x21 {
+                        (value as i16 as i64) as u64
+                    } else {
+                        value as u64
+                    },
+                );
             }
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate) as u32;
@@ -211,13 +297,17 @@ impl EeCpu {
             }
             _ => return Err(EeError::Unsupported { pc, instruction }),
         }
-        if let Some(target) = branch_from_previous { self.pc = target; }
+        if let Some(target) = branch_from_previous {
+            self.pc = target;
+        }
         self.gpr[0] = 0;
         Ok(())
     }
 
     fn write_gpr(&mut self, index: usize, value: u64) {
-        if index != 0 { self.gpr[index] = value; }
+        if index != 0 {
+            self.gpr[index] = value;
+        }
     }
 }
 
@@ -228,7 +318,10 @@ mod tests {
     fn addiu_and_zero_register() {
         let mut ram = MemoryRegion::new(32);
         ram.write_u32(0, (9 << 26) | (1 << 16) | 7).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[1], 7);
         assert_eq!(cpu.gpr[0], 0);
@@ -238,7 +331,10 @@ mod tests {
         let mut ram = MemoryRegion::new(128);
         ram.write_u32(0, (0x2b << 26) | (1 << 16) | 64).unwrap();
         ram.write_u32(4, (0x23 << 26) | (2 << 16) | 64).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[1] = 0x1234_abcd;
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
@@ -247,10 +343,14 @@ mod tests {
     #[test]
     fn branch_executes_delay_slot_before_target() {
         let mut ram = MemoryRegion::new(64);
-        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2).unwrap();
+        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2)
+            .unwrap();
         ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
         ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.pc, 4);
         cpu.step(&mut ram).unwrap();
@@ -262,8 +362,14 @@ mod tests {
     #[test]
     fn executes_through_ee_bus_mapping() {
         let mut bus = ps2_bus::Ps2Bus::default();
-        bus.memory.ee_ram.write_u32(0, (9 << 26) | (1 << 16) | 42).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        bus.memory
+            .ee_ram
+            .write_u32(0, (9 << 26) | (1 << 16) | 42)
+            .unwrap();
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.step(&mut bus).unwrap();
         assert_eq!(cpu.gpr[1], 42);
     }
@@ -273,7 +379,10 @@ mod tests {
         ram.write_u32(0, (0x01 << 26) | (1 << 21) | 2).unwrap();
         ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
         ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[1] = u64::MAX;
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
@@ -288,7 +397,10 @@ mod tests {
         let instruction = (0x01 << 26) | (1 << 21) | (16 << 16) | 2;
         let mut ram = MemoryRegion::new(32);
         ram.write_u32(0, instruction).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[1] = 1;
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[31], 0);
@@ -306,8 +418,12 @@ mod tests {
         // addiu $t0, $zero, -1; addu $t1, $t0, $zero; lui $t2, 0x8000
         ram.write_u32(0, (0x09 << 26) | (8 << 16) | 0xffff).unwrap();
         ram.write_u32(4, (8 << 21) | (9 << 11) | 0x21).unwrap();
-        ram.write_u32(8, (0x0f << 26) | (10 << 16) | 0x8000).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        ram.write_u32(8, (0x0f << 26) | (10 << 16) | 0x8000)
+            .unwrap();
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[8], u64::MAX);
         cpu.step(&mut ram).unwrap();
@@ -320,10 +436,14 @@ mod tests {
     fn variable_shifts_and_hi_lo_moves_work() {
         let mut ram = MemoryRegion::new(32);
         // sllv $t0,$t1,$t2; mtlo $t0; mflo $t3
-        ram.write_u32(0, (0x0a << 21) | (9 << 16) | (8 << 11) | 0x04).unwrap();
+        ram.write_u32(0, (0x0a << 21) | (9 << 16) | (8 << 11) | 0x04)
+            .unwrap();
         ram.write_u32(4, (8 << 21) | 0x13).unwrap();
         ram.write_u32(8, (11 << 11) | 0x12).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[9] = 3;
         cpu.gpr[10] = 2;
         cpu.step(&mut ram).unwrap();
@@ -340,7 +460,10 @@ mod tests {
         ram.write_u32(0, (0x28 << 26) | (8 << 16) | 16).unwrap();
         ram.write_u32(4, (0x20 << 26) | (9 << 16) | 16).unwrap();
         ram.write_u32(8, (0x24 << 26) | (10 << 16) | 16).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[8] = 0x80;
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
@@ -357,7 +480,10 @@ mod tests {
         ram.write_u32(4, (10 << 11) | 0x12).unwrap();
         ram.write_u32(8, (11 << 11) | 0x10).unwrap();
         ram.write_u32(12, (8 << 21) | (9 << 16) | 0x1a).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[8] = (-21i32) as u64;
         cpu.gpr[9] = 6;
         cpu.step(&mut ram).unwrap();
@@ -376,7 +502,10 @@ mod tests {
     fn unsigned_word_multiply_splits_product_into_hi_lo() {
         let mut ram = MemoryRegion::new(16);
         ram.write_u32(0, (8 << 21) | (9 << 16) | 0x19).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         cpu.gpr[8] = 0xffff_ffff;
         cpu.gpr[9] = 2;
         cpu.step(&mut ram).unwrap();
@@ -388,7 +517,13 @@ mod tests {
     fn unsupported_instruction_is_reported() {
         let mut ram = MemoryRegion::new(16);
         ram.write_u32(0, 0xfc00_0000).unwrap();
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
-        assert!(matches!(cpu.step(&mut ram), Err(EeError::Unsupported { .. })));
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
+        assert!(matches!(
+            cpu.step(&mut ram),
+            Err(EeError::Unsupported { .. })
+        ));
     }
 }
