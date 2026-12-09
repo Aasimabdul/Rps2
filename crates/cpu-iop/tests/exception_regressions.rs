@@ -313,6 +313,7 @@ fn unavailable_coprocessor_opcodes_raise_coprocessor_unusable() {
         assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR, "opcode {opcode:#x}");
         assert_eq!(cpu.cop0[14], 0, "opcode {opcode:#x}");
         assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 11, "opcode {opcode:#x}");
+        assert_eq!((cpu.cop0[13] >> 28) & 0x3, opcode - 0x10, "Cause.CE for opcode {opcode:#x}");
         assert_eq!(cpu.cop0[13] & (1 << 31), 0, "opcode {opcode:#x}");
         assert_eq!(cpu.pending_branch, None, "opcode {opcode:#x}");
     }
@@ -330,6 +331,7 @@ fn unavailable_coprocessor_in_delay_slot_sets_bd_and_branch_epc() {
     assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
     assert_eq!(cpu.cop0[14], 0);
     assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 11);
+    assert_eq!((cpu.cop0[13] >> 28) & 0x3, 1); // COP1 encoded in Cause.CE.
     assert_ne!(cpu.cop0[13] & (1 << 31), 0);
     assert_eq!(cpu.pending_branch, None);
 }
