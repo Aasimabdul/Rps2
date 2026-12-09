@@ -185,7 +185,10 @@ impl IopCpu {
                 0x27 => self.write_gpr(rd, !(self.gpr[rs] | self.gpr[rt])),
                 0x2a => self.write_gpr(rd, ((self.gpr[rs] as i32) < (self.gpr[rt] as i32)) as u32),
                 0x2b => self.write_gpr(rd, (self.gpr[rs] < self.gpr[rt]) as u32),
-                _ => return Err(IopError::Unsupported { pc, instruction }),
+                _ => {
+                    self.enter_exception(pc, 10);
+                    branch_from_previous = None;
+                }
             },
             0x02 | 0x03 => {
                 if opcode == 0x03 {
@@ -209,7 +212,11 @@ impl IopCpu {
                 let take = match rt {
                     0 | 16 => is_negative,
                     1 | 17 => !is_negative,
-                    _ => return Err(IopError::Unsupported { pc, instruction }),
+                    _ => {
+                        self.enter_exception(pc, 10);
+                        branch_from_previous = None;
+                        false
+                    }
                 };
                 if take {
                     if rt == 16 || rt == 17 {
@@ -244,7 +251,10 @@ impl IopCpu {
                     let status = self.cop0[12];
                     self.cop0[12] = (status & !0x0f) | ((status >> 2) & 0x0f);
                 }
-                _ => return Err(IopError::Unsupported { pc, instruction }),
+                _ => {
+                    self.enter_exception(pc, 10);
+                    branch_from_previous = None;
+                }
             },
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(
@@ -341,7 +351,10 @@ impl IopCpu {
                 let old = IopMemory::read_u32(ram, base)?;
                 IopMemory::write_u32(ram, base, (old & preserve) | (self.gpr[rt] << shift))?;
             }
-            _ => return Err(IopError::Unsupported { pc, instruction }),
+            _ => {
+                self.enter_exception(pc, 10);
+                branch_from_previous = None;
+            }
         }
         if let Some(target) = branch_from_previous {
             self.pc = target;
@@ -666,6 +679,20 @@ mod tests {
             assert_eq!(cpu.cop0[12] & 0x3f, 0x3c);
             assert_eq!(cpu.pending_branch, None);
         }
+    }
+
+    #[test]
+    fn reserved_instruction_enters_exception_vector_and_sets_cause() {
+        let mut ram = MemoryRegion::new(16);
+        ram.write_u32(0, 0xfc00_0000).unwrap();
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 0x8000_0080);
+        assert_eq!(cpu.cop0[14], 0);
+        assert_eq!(cpu.cop0[13] & 0x7c, 10 << 2);
     }
 
     #[test]
