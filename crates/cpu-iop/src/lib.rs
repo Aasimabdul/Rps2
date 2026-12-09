@@ -528,33 +528,90 @@ mod tests {
         assert_eq!(cpu.gpr[2], 0x9876_5432);
     }
     #[test]
-    fn unaligned_merge_loads_preserve_unselected_register_bytes() {
-        let mut ram = MemoryRegion::new(32);
-        ram.write_u32(8, 0x4433_2211).unwrap();
-        ram.write_u32(0, (0x22 << 26) | (1 << 16) | 8).unwrap();
-        ram.write_u32(4, (0x26 << 26) | (1 << 16) | 11).unwrap();
-        let mut cpu = IopCpu {
-            pc: 0,
-            ..IopCpu::default()
-        };
-        cpu.gpr[1] = 0xaabb_ccdd;
-        cpu.step(&mut ram).unwrap();
-        assert_eq!(cpu.gpr[1], 0x11bb_ccdd);
-        cpu.step(&mut ram).unwrap();
-        assert_eq!(cpu.gpr[1], 0x11bb_cc44);
+    fn unaligned_merge_loads_cover_all_word_offsets() {
+        // Little-endian merge semantics, with the register's untouched bytes
+        // initialized to a pattern that makes accidental clobbering visible.
+        let lwl_expected = [0x11bb_ccdd, 0x2211_ccdd, 0x3322_11dd, 0x4433_2211];
+        let lwr_expected = [0x4433_2211, 0xaabb_cc22, 0xaabb_4433, 0xaabb_cc44];
+
+        for offset in 0..4u32 {
+            let mut ram = MemoryRegion::new(32);
+            ram.write_u32(8, 0x4433_2211).unwrap();
+            ram.write_u32(0, (0x22 << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
+            let mut cpu = IopCpu {
+                pc: 0,
+                ..IopCpu::default()
+            };
+            cpu.gpr[2] = 8;
+            cpu.gpr[1] = 0xaabb_ccdd;
+            cpu.step(&mut ram).unwrap();
+            assert_eq!(
+                cpu.gpr[1], lwl_expected[offset as usize],
+                "LWL offset {offset}"
+            );
+        }
+
+        for offset in 0..4u32 {
+            let mut ram = MemoryRegion::new(32);
+            ram.write_u32(8, 0x4433_2211).unwrap();
+            ram.write_u32(0, (0x26 << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
+            let mut cpu = IopCpu {
+                pc: 0,
+                ..IopCpu::default()
+            };
+            cpu.gpr[2] = 8;
+            cpu.gpr[1] = 0xaabb_ccdd;
+            cpu.step(&mut ram).unwrap();
+            assert_eq!(
+                cpu.gpr[1], lwr_expected[offset as usize],
+                "LWR offset {offset}"
+            );
+        }
     }
 
     #[test]
-    fn unaligned_merge_store_preserves_unselected_memory_bytes() {
-        let mut ram = MemoryRegion::new(32);
-        ram.write_u32(4, 0xaabb_ccdd).unwrap();
-        ram.write_u32(0, (0x2a << 26) | (1 << 16) | 5).unwrap();
-        let mut cpu = IopCpu {
-            pc: 0,
-            ..IopCpu::default()
-        };
-        cpu.gpr[1] = 0x1122_3344;
-        cpu.step(&mut ram).unwrap();
-        assert_eq!(ram.read_u32(4).unwrap(), 0xaabb_1122);
+    fn unaligned_merge_stores_cover_all_word_offsets() {
+        let swl_expected = [0xaabb_cc11, 0xaabb_1122, 0xaa11_2233, 0x1122_3344];
+        let swr_expected = [0x1122_3344, 0x2233_44dd, 0x3344_ccdd, 0x44bb_ccdd];
+
+        for offset in 0..4u32 {
+            let mut ram = MemoryRegion::new(32);
+            ram.write_u32(8, 0xaabb_ccdd).unwrap();
+            ram.write_u32(0, (0x2a << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
+            let mut cpu = IopCpu {
+                pc: 0,
+                ..IopCpu::default()
+            };
+            cpu.gpr[2] = 8;
+            cpu.gpr[1] = 0x1122_3344;
+            cpu.step(&mut ram).unwrap();
+            assert_eq!(
+                ram.read_u32(8).unwrap(),
+                swl_expected[offset as usize],
+                "SWL offset {offset}"
+            );
+        }
+
+        for offset in 0..4u32 {
+            let mut ram = MemoryRegion::new(32);
+            ram.write_u32(8, 0xaabb_ccdd).unwrap();
+            ram.write_u32(0, (0x2e << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
+            let mut cpu = IopCpu {
+                pc: 0,
+                ..IopCpu::default()
+            };
+            cpu.gpr[2] = 8;
+            cpu.gpr[1] = 0x1122_3344;
+            cpu.step(&mut ram).unwrap();
+            assert_eq!(
+                ram.read_u32(8).unwrap(),
+                swr_expected[offset as usize],
+                "SWR offset {offset}"
+            );
+        }
     }
 }
