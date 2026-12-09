@@ -549,7 +549,10 @@ mod tests {
         let mut ram = MemoryRegion::new(32);
         ram.write_u32(4, 0xaabb_ccdd).unwrap();
         ram.write_u32(0, (0x2a << 26) | (1 << 16) | 5).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[1] = 0x1122_3344;
         cpu.step(&mut ram).unwrap();
         assert_eq!(ram.read_u32(4).unwrap(), 0xaabb_1122);
