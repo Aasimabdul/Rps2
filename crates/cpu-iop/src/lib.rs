@@ -1,4 +1,4 @@
-//! Early IOP R3000A interpreter subset. Exceptions and COP2 remain TODO.
+//! Early IOP R3000A interpreter subset. General exception coverage and COP2 remain incomplete.
 use ps2_memory::{MemoryError, MemoryRegion};
 use std::fmt;
 
@@ -104,7 +104,7 @@ impl IopCpu {
     pub fn step(&mut self, ram: &mut impl IopMemory) -> Result<(), IopError> {
         let pc = self.pc;
         let instruction = IopMemory::read_u32(ram, pc)?;
-        let branch_from_previous = self.pending_branch.take();
+        let mut branch_from_previous = self.pending_branch.take();
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
         let rs = ((instruction >> 21) & 31) as usize;
@@ -165,6 +165,14 @@ impl IopCpu {
                     }
                 }
                 0x08 => self.pending_branch = Some(self.gpr[rs]),
+                0x0c => {
+                    self.enter_exception(pc, 8);
+                    branch_from_previous = None;
+                }
+                0x0d => {
+                    self.enter_exception(pc, 9);
+                    branch_from_previous = None;
+                }
                 0x09 => {
                     self.write_gpr(rd, self.pc.wrapping_add(4));
                     self.pending_branch = Some(self.gpr[rs]);
@@ -341,6 +349,17 @@ impl IopCpu {
         self.gpr[0] = 0;
         Ok(())
     }
+    /// Enter an R3000A exception for an instruction at `pc`.
+    fn enter_exception(&mut self, pc: u32, exception_code: u32) {
+        let status = self.cop0[12];
+        let vector = if status & (1 << 22) != 0 { 0xbfc0_0180 } else { 0x8000_0080 };
+        self.cop0[14] = pc;
+        self.cop0[13] = (self.cop0[13] & !0x7c) | ((exception_code & 0x1f) << 2);
+        self.cop0[12] = (status & !0x3f) | ((status << 2) & 0x3f);
+        self.pending_branch = None;
+        self.pc = vector;
+    }
+
     fn write_gpr(&mut self, index: usize, value: u32) {
         if index != 0 {
             self.gpr[index] = value;
@@ -624,6 +643,32 @@ mod tests {
                 "SWR offset {offset}"
             );
         }
+    }
+
+    #[test]
+    fn syscall_and_break_enter_architectural_exception_vectors() {
+        for (instruction, code) in [(0x0000_000c, 8), (0x0000_000d, 9)] {
+            let mut ram = MemoryRegion::new(16);
+            ram.write_u32(0, instruction).unwrap();
+            let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+            cpu.cop0[12] = 0x3f;
+            cpu.step(&mut ram).unwrap();
+            assert_eq!(cpu.pc, 0x8000_0080);
+            assert_eq!(cpu.cop0[14], 0);
+            assert_eq!(cpu.cop0[13] & 0x7c, code << 2);
+            assert_eq!(cpu.cop0[12] & 0x3f, 0x3c);
+            assert_eq!(cpu.pending_branch, None);
+        }
+    }
+
+    #[test]
+    fn boot_exception_vector_is_selected_when_bev_is_set() {
+        let mut ram = MemoryRegion::new(16);
+        ram.write_u32(0, 0x0000_000c).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.cop0[12] = 1 << 22;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pc, 0xbfc0_0180);
     }
 
     #[test]
