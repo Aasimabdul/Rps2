@@ -15,4 +15,10 @@ pub trait InputBackend {
     fn poll(&mut self) -> Result<InputState, Self::Error>;
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct InputState { pub buttons: u16, pub left_x: i8, pub left_y: i8, pub right_x: i8, pub right_y: i8 }
+pub struct InputState {
+    pub buttons: u16,
+    pub left_x: i8,
+    pub left_y: i8,
+    pub right_x: i8,
+    pub right_y: i8,
+}
