@@ -119,7 +119,14 @@ impl EeCpu {
     ///
     /// Increments `instructions_executed` when the step returns `Ok`.
     pub fn step(&mut self, ram: &mut impl EeMemory) -> Result<(), EeError> {
-        self.step_inner(ram)?;
+        // A failed instruction must not consume a branch delay slot or advance
+        // architectural state. The memory operations in step_inner either
+        // complete as their final operation or return before mutating memory.
+        let before = self.clone();
+        if let Err(error) = self.step_inner(ram) {
+            *self = before;
+            return Err(error);
+        }
         self.instructions_executed = self.instructions_executed.wrapping_add(1);
         Ok(())
     }
