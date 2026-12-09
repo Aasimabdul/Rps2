@@ -143,3 +143,25 @@ fn unsupported_instruction_error_is_not_counted() {
     assert!(cpu.step(&mut ram).is_err());
     assert_eq!(cpu.instructions_executed, 0);
 }
+
+#[test]
+fn unsupported_instruction_does_not_advance_architectural_state() {
+    let mut ram = MemoryRegion::new(RAM_SIZE);
+    ram.write_u32(0, 0xffff_ffff).unwrap();
+    let mut cpu = EeCpu {
+        pc: 0,
+        pending_branch: Some(0x20),
+        ..EeCpu::default()
+    };
+    cpu.gpr[7] = 0xfeed_beef;
+    let before_hash = cpu.state_hash();
+
+    assert!(cpu.step(&mut ram).is_err());
+
+    assert_eq!(cpu.pc, 0);
+    assert_eq!(cpu.pending_branch, Some(0x20));
+    assert_eq!(cpu.gpr[7], 0xfeed_beef);
+    assert_eq!(cpu.state_hash(), before_hash);
+    assert_eq!(cpu.instructions_executed, 0);
+    assert_eq!(cpu.cycles(), 0);
+}
