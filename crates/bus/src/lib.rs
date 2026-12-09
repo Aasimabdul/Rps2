@@ -144,9 +144,7 @@ impl Ps2Bus {
         if (EE_BIOS_BASE..EE_BIOS_BASE + BIOS_MAPPING_SIZE).contains(&address) {
             return Ok(self.memory.bios_rom.read_u32(address - EE_BIOS_BASE)?);
         }
-        if (EE_SCRATCHPAD_BASE..EE_SCRATCHPAD_BASE + EE_SCRATCHPAD_SIZE as u32)
-            .contains(&address)
-        {
+        if (EE_SCRATCHPAD_BASE..EE_SCRATCHPAD_BASE + EE_SCRATCHPAD_SIZE as u32).contains(&address) {
             return Ok(self
                 .memory
                 .ee_scratchpad
@@ -338,7 +336,10 @@ mod tests {
         let mut bus = Ps2Bus::default();
         let last_word = IOP_RAM_SIZE as u32 - 4;
         bus.write_iop_u32(last_word, 0xa5a5_5a5a).unwrap();
-        assert_eq!(bus.read_iop_u32(IOP_RAM_BASE + last_word).unwrap(), 0xa5a5_5a5a);
+        assert_eq!(
+            bus.read_iop_u32(IOP_RAM_BASE + last_word).unwrap(),
+            0xa5a5_5a5a
+        );
         assert!(matches!(
             bus.read_iop_u32(IOP_RAM_SIZE as u32),
             Err(BusError::UnmappedAddress(_))
