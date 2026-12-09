@@ -350,6 +350,41 @@ mod tests {
     }
 
     #[test]
+    fn word_multiply_and_divide_update_hi_lo() {
+        let mut ram = MemoryRegion::new(32);
+        // MULT $t0,$t1; MFLO $t2; MFHI $t3; DIV $t0,$t1
+        ram.write_u32(0, (8 << 21) | (9 << 16) | 0x18).unwrap();
+        ram.write_u32(4, (10 << 11) | 0x12).unwrap();
+        ram.write_u32(8, (11 << 11) | 0x10).unwrap();
+        ram.write_u32(12, (8 << 21) | (9 << 16) | 0x1a).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.gpr[8] = (-21i32) as u64;
+        cpu.gpr[9] = 6;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, (-126i32) as i64 as u64);
+        assert_eq!(cpu.hi, u64::MAX);
+        cpu.step(&mut ram).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[10], (-126i32) as i64 as u64);
+        assert_eq!(cpu.gpr[11], u64::MAX);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, (-3i32) as i64 as u64);
+        assert_eq!(cpu.hi, (-3i32) as i64 as u64);
+    }
+
+    #[test]
+    fn unsigned_word_multiply_splits_product_into_hi_lo() {
+        let mut ram = MemoryRegion::new(16);
+        ram.write_u32(0, (8 << 21) | (9 << 16) | 0x19).unwrap();
+        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        cpu.gpr[8] = 0xffff_ffff;
+        cpu.gpr[9] = 2;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, u64::MAX - 1);
+        assert_eq!(cpu.hi, 1);
+    }
+
+    #[test]
     fn unsupported_instruction_is_reported() {
         let mut ram = MemoryRegion::new(16);
         ram.write_u32(0, 0xfc00_0000).unwrap();
