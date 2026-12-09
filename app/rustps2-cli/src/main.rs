@@ -43,13 +43,19 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
 
     if args.trace_steps > 0 || args.dump_state {
         let mut ram = MemoryRegion::new(64);
-        let mut cpu = EeCpu { pc: 0, ..EeCpu::default() };
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
         for step in 0..args.trace_steps {
             println!("step={step} pc={:#010x} r1={:#018x}", cpu.pc, cpu.gpr[1]);
             cpu.step(&mut ram)?;
         }
         if args.dump_state {
-            println!("Synthetic EE state: pc={:#010x} hi={:#018x} lo={:#018x}", cpu.pc, cpu.hi, cpu.lo);
+            println!(
+                "Synthetic EE state: pc={:#010x} hi={:#018x} lo={:#018x}",
+                cpu.pc, cpu.hi, cpu.lo
+            );
             for (index, value) in cpu.gpr.iter().enumerate() {
                 println!("r{index:02} = {value:#018x}");
             }

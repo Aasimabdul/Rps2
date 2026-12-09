@@ -6,6 +6,7 @@ members = [
   "crates/gs", "crates/spu2", "crates/bus", "crates/cdvd",
   "crates/pad", "crates/savestate", "crates/plugin-api", "crates/patchedb",
   "crates/headless", "crates/telemetry", "crates/crashreport", "crates/i18n",
+  "crates/hash",
   "app/rustps2-cli",
 ]
 [workspace.package]

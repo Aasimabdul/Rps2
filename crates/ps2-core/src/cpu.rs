@@ -8,14 +8,18 @@ pub enum CpuError {
 }
 
 impl From<MemoryError> for CpuError {
-    fn from(value: MemoryError) -> Self { Self::Memory(value) }
+    fn from(value: MemoryError) -> Self {
+        Self::Memory(value)
+    }
 }
 
 impl fmt::Display for CpuError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnsupportedInstruction { pc, instruction } =>
-                write!(f, "unsupported instruction {instruction:#010x} at PC {pc:#010x}"),
+            Self::UnsupportedInstruction { pc, instruction } => write!(
+                f,
+                "unsupported instruction {instruction:#010x} at PC {pc:#010x}"
+            ),
             Self::Memory(error) => write!(f, "{error}"),
         }
     }
@@ -23,7 +27,10 @@ impl fmt::Display for CpuError {
 impl std::error::Error for CpuError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StepOutcome { Executed, Halted }
+pub enum StepOutcome {
+    Executed,
+    Halted,
+}
 
 /// Minimal MIPS-like state for synthetic tests.
 /// Not cycle-accurate and not a PS2 Emotion Engine implementation.
@@ -36,16 +43,24 @@ pub struct Cpu {
     halted: bool,
 }
 
-
 impl Cpu {
-    pub fn new(entry_pc: u32) -> Self { Self { pc: entry_pc, ..Self::default() } }
-    pub fn is_halted(&self) -> bool { self.halted }
+    pub fn new(entry_pc: u32) -> Self {
+        Self {
+            pc: entry_pc,
+            ..Self::default()
+        }
+    }
+    pub fn is_halted(&self) -> bool {
+        self.halted
+    }
 
     /// Executes one instruction from synthetic test memory.
     /// Supported subset: SPECIAL ADDU/SUBU, ADDIU, ORI, LUI, LW, SW, BEQ, BNE, J.
     /// Branch delay slots and exception semantics are not implemented.
     pub fn step(&mut self, memory: &mut Memory) -> Result<StepOutcome, CpuError> {
-        if self.halted { return Ok(StepOutcome::Halted); }
+        if self.halted {
+            return Ok(StepOutcome::Halted);
+        }
 
         let current_pc = self.pc;
         let instruction = memory.read_u32(current_pc)?;
@@ -62,8 +77,13 @@ impl Cpu {
             0x00 => match instruction & 0x3f {
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
                 0x23 => self.write_gpr(rd, self.gpr[rs].wrapping_sub(self.gpr[rt])),
-                0x00 if instruction == 0 => {}, // NOP
-                _ => return Err(CpuError::UnsupportedInstruction { pc: current_pc, instruction }),
+                0x00 if instruction == 0 => {} // NOP
+                _ => {
+                    return Err(CpuError::UnsupportedInstruction {
+                        pc: current_pc,
+                        instruction,
+                    })
+                }
             },
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_imm as u64)),
             0x0d => self.write_gpr(rt, self.gpr[rs] | immediate as u64),
@@ -87,7 +107,12 @@ impl Cpu {
             0x02 => {
                 self.pc = (self.pc & 0xf000_0000) | ((instruction & 0x03ff_ffff) << 2);
             }
-            _ => return Err(CpuError::UnsupportedInstruction { pc: current_pc, instruction }),
+            _ => {
+                return Err(CpuError::UnsupportedInstruction {
+                    pc: current_pc,
+                    instruction,
+                })
+            }
         }
 
         self.gpr[0] = 0;
@@ -95,7 +120,9 @@ impl Cpu {
     }
 
     fn write_gpr(&mut self, index: usize, value: u64) {
-        if index != 0 { self.gpr[index] = value; }
+        if index != 0 {
+            self.gpr[index] = value;
+        }
     }
 }
 
@@ -146,6 +173,9 @@ mod tests {
         let mut mem = Memory::new(16);
         mem.write_u32(0, 0xfc00_0000).unwrap();
         let mut cpu = Cpu::new(0);
-        assert!(matches!(cpu.step(&mut mem), Err(CpuError::UnsupportedInstruction { .. })));
+        assert!(matches!(
+            cpu.step(&mut mem),
+            Err(CpuError::UnsupportedInstruction { .. })
+        ));
     }
 }

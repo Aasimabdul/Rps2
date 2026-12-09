@@ -341,6 +341,41 @@ fn unavailable_coprocessor_in_delay_slot_sets_bd_and_branch_epc() {
 }
 
 #[test]
+fn invalid_cop0_operation_enters_reserved_instruction_exception() {
+    // COP0 with an unsupported rs encoding is a Reserved Instruction here.
+    let instruction = (0x10 << 26) | (0x08 << 21);
+    let (mut cpu, mut ram) = cpu_with_instruction(instruction);
+    cpu.gpr[8] = 0xfeed_beef;
+    cpu.cop0[12] = 0x15;
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10);
+    assert_eq!(cpu.cop0[13] & (1 << 31), 0);
+    // Exception entry pushes the current low Status stack.
+    assert_eq!(cpu.cop0[12] & 0x3f, 0x14);
+    assert_eq!(cpu.pending_branch, None);
+}
+
+#[test]
+fn reserved_instruction_in_delay_slot_sets_bd_and_branch_epc() {
+    let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
+    // Unsupported SPECIAL function in BEQ's delay slot.
+    ram.write_u32(4, 0x0000_003f).unwrap();
+
+    cpu.step(&mut ram).unwrap();
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10);
+    assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.pending_branch, None);
+}
+
+#[test]
 fn invalid_cop0_encoding_raises_reserved_instruction() {
     // COP0 rs=2 is not an implemented R3000A transfer operation.
     let (mut cpu, mut ram) =
