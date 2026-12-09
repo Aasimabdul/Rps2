@@ -209,7 +209,10 @@ impl EeCpu {
             0x04 | 0x05 => {
                 let equal = self.gpr[rs] == self.gpr[rt];
                 if equal == (opcode == 0x04) {
-                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
+                    self.pending_branch = Some(
+                        self.pc
+                            .wrapping_add(((immediate as i16 as i32) << 2) as u32),
+                    );
                 }
             }
             0x01 => {
@@ -234,7 +237,12 @@ impl EeCpu {
                 } else {
                     value > 0
                 };
-                if take { self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32)); }
+                if take {
+                    self.pending_branch = Some(
+                        self.pc
+                            .wrapping_add(((immediate as i16 as i32) << 2) as u32),
+                    );
+                }
             }
             0x09 => self.write_gpr(
                 rt,
