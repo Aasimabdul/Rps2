@@ -86,7 +86,7 @@ fn bev_selects_boot_exception_vector_and_status_pushes_mode_stack() {
     cpu.step(&mut ram).unwrap();
 
     assert_eq!(cpu.pc, 0xbfc0_0180);
-    assert_eq!(cpu.cop0[12] & 0x3f, 0b01_1001);
+    assert_eq!(cpu.cop0[12] & 0x3f, 0b01_1000);
 }
 
 #[test]
