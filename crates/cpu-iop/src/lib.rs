@@ -103,8 +103,13 @@ impl IopCpu {
     /// Execute one instruction, including the MIPS branch delay slot.
     pub fn step(&mut self, ram: &mut impl IopMemory) -> Result<(), IopError> {
         let pc = self.pc;
-        let instruction = IopMemory::read_u32(ram, pc)?;
         let mut branch_from_previous = self.pending_branch.take();
+        if pc & 3 != 0 {
+            self.enter_exception(pc, 4, branch_from_previous.is_some());
+            self.gpr[0] = 0;
+            return Ok(());
+        }
+        let instruction = IopMemory::read_u32(ram, pc)?;
         self.pc = self.pc.wrapping_add(4);
         let opcode = instruction >> 26;
         let rs = ((instruction >> 21) & 31) as usize;
