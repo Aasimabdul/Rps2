@@ -303,7 +303,6 @@ fn misaligned_instruction_fetch_uses_boot_vector_when_bev_is_set() {
     assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
 }
 
-
 #[test]
 fn invalid_cop0_operation_enters_reserved_instruction_exception() {
     // COP0 with an unsupported rs encoding is a Reserved Instruction here.
