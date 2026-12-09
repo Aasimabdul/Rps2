@@ -140,7 +140,7 @@ impl EeCpu {
                 // R5900 word multiply/divide operations update HI/LO.
                 0x18 => {
                     let product = (self.gpr[rs] as u32 as i32 as i64)
-                         .wrapping_mul(self.gpr[rt] as u32 as i32 as i64)
+                        .wrapping_mul(self.gpr[rt] as u32 as i32 as i64)
                         as u64;
                     self.lo = product as u32 as i32 as i64 as u64;
                     self.hi = ((product >> 32) as u32 as i32 as i64) as u64;
@@ -227,7 +227,10 @@ impl EeCpu {
                     if rt == 16 || rt == 17 {
                         self.write_gpr(31, self.pc.wrapping_add(4) as u64);
                     }
-                    self.pending_branch = Some(self.pc.wrapping_add(((immediate as i16 as i32) << 2) as u32));
+                    self.pending_branch = Some(
+                        self.pc
+                            .wrapping_add(((immediate as i16 as i32) << 2) as u32),
+                    );
                 }
             }
             0x06 | 0x07 => {
