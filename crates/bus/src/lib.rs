@@ -162,9 +162,7 @@ impl Ps2Bus {
         if (EE_BIOS_BASE..EE_BIOS_BASE + BIOS_MAPPING_SIZE).contains(&address) {
             return Err(BusError::Memory(MemoryError::ReadOnly));
         }
-        if (EE_SCRATCHPAD_BASE..EE_SCRATCHPAD_BASE + EE_SCRATCHPAD_SIZE as u32)
-            .contains(&address)
-        {
+        if (EE_SCRATCHPAD_BASE..EE_SCRATCHPAD_BASE + EE_SCRATCHPAD_SIZE as u32).contains(&address) {
             return Ok(self
                 .memory
                 .ee_scratchpad
