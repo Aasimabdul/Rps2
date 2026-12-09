@@ -177,7 +177,25 @@ impl IopCpu {
                     self.write_gpr(rd, self.pc.wrapping_add(4));
                     self.pending_branch = Some(self.gpr[rs]);
                 }
+                0x20 => {
+                    let (value, overflow) = (self.gpr[rs] as i32).overflowing_add(self.gpr[rt] as i32);
+                    if overflow {
+                        self.enter_exception(pc, 12, branch_from_previous.is_some());
+                        branch_from_previous = None;
+                    } else {
+                        self.write_gpr(rd, value as u32);
+                    }
+                }
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
+                0x22 => {
+                    let (value, overflow) = (self.gpr[rs] as i32).overflowing_sub(self.gpr[rt] as i32);
+                    if overflow {
+                        self.enter_exception(pc, 12, branch_from_previous.is_some());
+                        branch_from_previous = None;
+                    } else {
+                        self.write_gpr(rd, value as u32);
+                    }
+                }
                 0x23 => self.write_gpr(rd, self.gpr[rs].wrapping_sub(self.gpr[rt])),
                 0x24 => self.write_gpr(rd, self.gpr[rs] & self.gpr[rt]),
                 0x25 => self.write_gpr(rd, self.gpr[rs] | self.gpr[rt]),
@@ -256,6 +274,15 @@ impl IopCpu {
                     branch_from_previous = None;
                 }
             },
+            0x08 => {
+                let (value, overflow) = (self.gpr[rs] as i32).overflowing_add(signed_immediate as i32);
+                if overflow {
+                    self.enter_exception(pc, 12, branch_from_previous.is_some());
+                    branch_from_previous = None;
+                } else {
+                    self.write_gpr(rt, value as u32);
+                }
+            }
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(
                 rt,
