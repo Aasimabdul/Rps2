@@ -630,7 +630,7 @@ mod tests {
     fn cop0_moves_and_rfe_status_stack_are_supported() {
         let mut ram = MemoryRegion::new(16);
         // MFC0 $t0, Status; MTC0 $t1, Status; RFE
-        ram.write_u32(0, (0x10 << 26) | (0 << 21) | (8 << 16) | (12 << 11))
+        ram.write_u32(0, (0x10 << 26) | (8 << 16) | (12 << 11))
             .unwrap();
         ram.write_u32(4, (0x10 << 26) | (4 << 21) | (9 << 16) | (12 << 11))
             .unwrap();
