@@ -15,13 +15,13 @@ This matrix describes the current implementation. “Implemented” means an opc
 | Jumps and branches | J, JAL, JR, JALR, BEQ, BNE, BLTZ/BGEZ and link variant, BLEZ, BGTZ | `instruction_families.rs` |
 | Immediate ALU | ADDIU, SLTI, SLTIU, ANDI, ORI, XORI, LUI | `instruction_families.rs` |
 | Loads/stores | LB, LBU, LH, LHU, LW, LWL, LWR, SB, SH, SW, SWL, SWR | `instruction_families.rs` |
-| COP0 moves | MFC0, MTC0 | implementation path; privileged behavior needs more validation |
-| Exceptions | SYSCALL, BREAK, reserved-instruction path; EPC/Cause/BD and RFE restore tests | `exception_regressions.rs` |
+| COP0 moves | MFC0, MTC0 | `exception_regressions.rs` covers Status-register transfers; other registers/privilege behavior need validation |
+| Exceptions | SYSCALL, BREAK, reserved-instruction path; general/BEV vectors, EPC/Cause/BD, Status-stack push, and RFE restore | `exception_regressions.rs` |
 
 ## Known gaps — do not mark Phase 1 complete
 
 - No published exhaustive opcode-by-opcode R3000A conformance suite.
-- COP0 status/interrupt/privilege semantics need broader validation; interrupt delivery is not integrated end-to-end.
+- COP0 status/interrupt/privilege semantics still need broader validation; these regressions do not establish full R3000A conformance, and interrupt delivery is not integrated end-to-end.
 - Address-error exceptions for every misaligned load/store path and precise exception state need more tests.
 - Delay-slot exception coverage is focused, not exhaustive across all exception classes and branch forms.
 - No identified, hashed legal IOP test ROM/homebrew run or repeatable boot trace is currently recorded here.

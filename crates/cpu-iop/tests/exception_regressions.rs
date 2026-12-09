@@ -66,3 +66,59 @@ fn rfe_restores_previous_status_stack_bits() {
 
     assert_eq!(cpu.cop0[12], 0x3f);
 }
+
+#[test]
+fn break_sets_breakpoint_exception_code() {
+    let (mut cpu, mut ram) = cpu_with_instruction(0x0000_000d);
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 9);
+}
+
+#[test]
+fn bev_selects_boot_exception_vector_and_status_pushes_mode_stack() {
+    let (mut cpu, mut ram) = cpu_with_instruction(0xfc00_0000);
+    cpu.cop0[12] = (1 << 22) | 0b01_0110;
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, 0xbfc0_0180);
+    assert_eq!(cpu.cop0[12] & 0x3f, 0b01_1000);
+}
+
+#[test]
+fn cop0_mfc0_and_mtc0_move_register_values() {
+    let mut ram = MemoryRegion::new(32);
+    // MFC0 $t0, Status; MTC0 $t1, Status
+    ram.write_u32(0, (0x10 << 26) | (8 << 16) | (12 << 11))
+        .unwrap();
+    ram.write_u32(4, (0x10 << 26) | (4 << 21) | (9 << 16) | (12 << 11))
+        .unwrap();
+    let mut cpu = IopCpu {
+        pc: 0,
+        ..IopCpu::default()
+    };
+    cpu.cop0[12] = 0x1234_5678;
+    cpu.gpr[9] = 0x8765_4321;
+
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[8], 0x1234_5678);
+
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.cop0[12], 0x8765_4321);
+}
+
+#[test]
+fn exception_updates_code_and_bd_without_clobbering_other_cause_bits() {
+    let (mut cpu, mut ram) = cpu_with_instruction(0x0000_000d);
+    cpu.cop0[13] = 0x0000_0300 | (1 << 31) | (8 << 2);
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 9);
+    assert_eq!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.cop0[13] & 0x0000_0300, 0x0000_0300);
+}
