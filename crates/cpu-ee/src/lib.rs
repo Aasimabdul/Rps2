@@ -167,16 +167,8 @@ impl EeCpu {
                 0x1b => {
                     let dividend = self.gpr[rs] as u32;
                     let divisor = self.gpr[rt] as u32;
-                    self.lo = if divisor == 0 {
-                        -1i32 as i64 as u64
-                    } else {
-                        (dividend / divisor) as i32 as i64 as u64
-                    };
-                    self.hi = if divisor == 0 {
-                        dividend as i32 as i64 as u64
-                    } else {
-                        (dividend % divisor) as i32 as i64 as u64
-                    };
+                    self.lo = dividend.checked_div(divisor).unwrap_or(u32::MAX) as i32 as i64 as u64;
+                    self.hi = dividend.checked_rem(divisor).unwrap_or(dividend) as i32 as i64 as u64;
                 }
                 0x08 => self.pending_branch = Some(self.gpr[rs] as u32),
                 0x09 => {
