@@ -121,7 +121,6 @@ fn branch_comparison_sets_pending_target_only_when_taken() {
     assert_eq!(cpu.pending_branch, None);
 }
 
-
 #[test]
 fn fixed_and_variable_shifts_preserve_mips_shift_semantics() {
     let (mut cpu, mut ram) = cpu_with(r_type(0, 1, 2, 4, 0x00)); // sll
