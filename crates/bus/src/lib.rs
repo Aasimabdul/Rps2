@@ -323,3 +323,49 @@ mod tests {
         ));
     }
 }
+
+    #[test]
+    fn iop_low_ram_and_segmented_ram_aliases_share_storage() {
+        let mut bus = Ps2Bus::default();
+        bus.write_iop_u32(0x0000_0200, 0x1357_9bdf).unwrap();
+        assert_eq!(bus.read_iop_u32(0x0000_0200).unwrap(), 0x1357_9bdf);
+        assert_eq!(bus.read_iop_u32(IOP_RAM_BASE + 0x200).unwrap(), 0x1357_9bdf);
+        assert_eq!(bus.read_iop_u32(0x8000_0200).unwrap(), 0x1357_9bdf);
+        assert_eq!(bus.read_iop_u32(0xa000_0200).unwrap(), 0x1357_9bdf);
+    }
+
+    #[test]
+    fn iop_ram_last_word_is_mapped_but_next_word_is_not() {
+        let mut bus = Ps2Bus::default();
+        let last_word = IOP_RAM_SIZE as u32 - 4;
+        bus.write_iop_u32(last_word, 0xa5a5_5a5a).unwrap();
+        assert_eq!(bus.read_iop_u32(IOP_RAM_BASE + last_word).unwrap(), 0xa5a5_5a5a);
+        assert!(matches!(
+            bus.read_iop_u32(IOP_RAM_SIZE as u32),
+            Err(BusError::UnmappedAddress(_))
+        ));
+        assert!(matches!(
+            bus.write_iop_u32(IOP_RAM_BASE + IOP_RAM_SIZE as u32, 1),
+            Err(BusError::UnmappedAddress(_))
+        ));
+    }
+
+    #[test]
+    fn ee_and_iop_unmapped_writes_are_rejected_without_ram_mutation() {
+        let mut bus = Ps2Bus::default();
+        bus.write_ee_u32(0x100, 0x1122_3344).unwrap();
+        bus.write_iop_u32(0x100, 0x5566_7788).unwrap();
+
+        assert!(matches!(
+            bus.write_ee_u32(0x1000_0000, 0),
+            Err(BusError::UnmappedAddress(_))
+        ));
+        assert!(matches!(
+            bus.write_iop_u32(0x0800_0000, 0),
+            Err(BusError::UnmappedAddress(_))
+        ));
+
+        assert_eq!(bus.read_ee_u32(0x100).unwrap(), 0x1122_3344);
+        assert_eq!(bus.read_iop_u32(0x100).unwrap(), 0x5566_7788);
+    }
+
