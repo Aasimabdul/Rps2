@@ -123,7 +123,6 @@ fn exception_updates_code_and_bd_without_clobbering_other_cause_bits() {
     assert_eq!(cpu.cop0[13] & 0x0000_0300, 0x0000_0300);
 }
 
-
 #[test]
 fn misaligned_word_load_enters_address_error_load_exception() {
     // LW $t0,1($zero)
