@@ -370,7 +370,11 @@ impl IopCpu {
         } else {
             0x8000_0080
         };
-        self.cop0[14] = if in_delay_slot { pc.wrapping_sub(4) } else { pc };
+        self.cop0[14] = if in_delay_slot {
+            pc.wrapping_sub(4)
+        } else {
+            pc
+        };
         let cause = (self.cop0[13] & !0x7c) | ((exception_code & 0x1f) << 2);
         self.cop0[13] = if in_delay_slot {
             cause | (1 << 31)
@@ -685,7 +689,6 @@ mod tests {
             assert_eq!(cpu.pending_branch, None);
         }
     }
-
 
     #[test]
     fn exception_in_branch_delay_slot_sets_bd_and_branch_epc() {
