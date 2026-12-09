@@ -216,3 +216,78 @@ fn signed_branch_variants_and_linking_branch_are_covered() {
     assert_eq!(cpu.gpr[31], 8);
     assert_eq!(cpu.pending_branch, Some(12));
 }
+
+
+#[test]
+fn unaligned_word_load_merge_instructions_cover_all_lanes() {
+    // LWL/LWR are intentionally unaligned operations. Each lane has a distinct
+    // merge mask so regressions cannot hide behind a single aligned case.
+    let word = 0x1122_3344;
+    let initial = 0xaabb_ccdd;
+    let expected_lwl = [0x44bb_ccdd, 0x3344_ccdd, 0x2233_44dd, 0x1122_3344];
+    let expected_lwr = [0x1122_3344, 0xaa11_2233, 0xaabb_1122, 0xaabb_cc11];
+
+    for lane in 0..4u16 {
+        let (mut cpu, mut ram) = cpu_with(i_type(0x22, 1, 2, lane)); // LWL
+        cpu.gpr[1] = 32;
+        cpu.gpr[2] = initial;
+        ram.write_u32(32, word).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[2], expected_lwl[lane as usize], "LWL lane {lane}");
+
+        cpu.pc = 0;
+        cpu.gpr[2] = initial;
+        ram.write_u32(0, i_type(0x26, 1, 2, lane)).unwrap(); // LWR
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[2], expected_lwr[lane as usize], "LWR lane {lane}");
+    }
+}
+
+#[test]
+fn unaligned_word_store_merge_instructions_preserve_other_lanes() {
+    let original = 0xaabb_ccdd;
+    let value = 0x1122_3344;
+    let expected_swl = [0xaabb_cc11, 0xaabb_1122, 0xaa11_2233, 0x1122_3344];
+    let expected_swr = [0x1122_3344, 0x2233_44dd, 0x3344_ccdd, 0x44bb_ccdd];
+
+    for lane in 0..4u16 {
+        let (mut cpu, mut ram) = cpu_with(i_type(0x2a, 1, 2, lane)); // SWL
+        cpu.gpr[1] = 32;
+        cpu.gpr[2] = value;
+        ram.write_u32(32, original).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(ram.read_u32(32).unwrap(), expected_swl[lane as usize], "SWL lane {lane}");
+
+        cpu.pc = 0;
+        ram.write_u32(32, original).unwrap();
+        ram.write_u32(0, i_type(0x2e, 1, 2, lane)).unwrap(); // SWR
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(ram.read_u32(32).unwrap(), expected_swr[lane as usize], "SWR lane {lane}");
+    }
+}
+
+#[test]
+fn blez_and_bgez_cover_zero_and_sign_boundaries() {
+    let (mut cpu, mut ram) = cpu_with(i_type(0x06, 1, 0, 2)); // BLEZ
+    for (value, expected) in [(0, Some(12)), (1, None), (u32::MAX, Some(12))] {
+        cpu.pc = 0;
+        cpu.pending_branch = None;
+        cpu.gpr[1] = value;
+        ram.write_u32(0, i_type(0x06, 1, 0, 2)).unwrap();
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pending_branch, expected, "BLEZ value {value:#010x}");
+    }
+
+    cpu.pc = 0;
+    cpu.pending_branch = None;
+    cpu.gpr[1] = 0;
+    ram.write_u32(0, i_type(0x01, 1, 1, 2)).unwrap(); // BGEZ
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.pending_branch, Some(12));
+
+    cpu.pc = 0;
+    cpu.pending_branch = None;
+    cpu.gpr[1] = u32::MAX;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.pending_branch, None);
+}
