@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn branch_executes_delay_slot_before_target() {
         let mut ram = MemoryRegion::new(64);
-        ram.write_u32(0, (13319)
+        ram.write_u32(0, (0x04 << 26) | (1 << 21) | (1 << 16) | 2)
             .unwrap();
         ram.write_u32(4, (9 << 26) | (2 << 16) | 7).unwrap();
         ram.write_u32(12, (9 << 26) | (3 << 16) | 9).unwrap();
@@ -413,7 +413,7 @@ mod tests {
         // addiu $t0, $zero, -1; addu $t1, $t0, $zero; lui $t2, 0x8000
         ram.write_u32(0, (0x09 << 26) | (8 << 16) | 0xffff).unwrap();
         ram.write_u32(4, (8 << 21) | (9 << 11) | 0x21).unwrap();
-        ram.write_u32(8, (15817)
+        ram.write_u32(8, (0x0f << 26) | (10 << 16) | 0x8000)
             .unwrap();
         let mut cpu = EeCpu {
             pc: 0,
@@ -431,7 +431,7 @@ mod tests {
     fn variable_shifts_and_hi_lo_moves_work() {
         let mut ram = MemoryRegion::new(32);
         // sllv $t0,$t1,$t2; mtlo $t0; mflo $t3
-        ram.write_u32(0, (16390)
+        ram.write_u32(0, (0x0a << 21) | (9 << 16) | (8 << 11) | 0x04)
             .unwrap();
         ram.write_u32(4, (8 << 21) | 0x13).unwrap();
         ram.write_u32(8, (11 << 11) | 0x12).unwrap();
