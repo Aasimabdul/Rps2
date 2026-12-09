@@ -1,38 +1,60 @@
 # IOP R3000A Interpreter Coverage Matrix
 
-**Status:** partial interpreter coverage; not Phase 1 acceptance evidence by itself.  
+**Status:** partial R3000A interpreter; not Phase 1 acceptance evidence by itself.  
 **Source of truth:** `crates/cpu-iop/src/lib.rs` and tests under `crates/cpu-iop/tests/`.
 
-This matrix describes the current implementation. “Implemented” means an opcode path exists; it does **not** imply complete hardware accuracy or test-ROM validation.
+“Implemented” means an opcode path exists. It does **not** imply complete hardware accuracy, privileged-mode enforcement, interrupt integration, or test-ROM conformance.
 
-## Implemented opcode families
+## Implemented instruction families
 
-| Family | Current coverage | Regression coverage |
+| Family | Implemented instructions / behavior | Regression evidence |
 |---|---|---|
-| Fixed/variable shifts | SLL, SLLV, SRL, SRLV, SRA, SRAV | `instruction_families.rs` |
-| HI/LO transfers and arithmetic | MFHI, MFLO, MTHI, MTLO, MULT, MULTU, DIV, DIVU | `instruction_families.rs` |
-| Register ALU | ADDU, SUBU, AND, OR, XOR, NOR, SLT, SLTU | `instruction_families.rs` |
-| Jumps and branches | J, JAL, JR, JALR, BEQ, BNE, BLTZ/BGEZ and link variant, BLEZ, BGTZ | `instruction_families.rs` |
-| Immediate ALU | ADDIU, SLTI, SLTIU, ANDI, ORI, XORI, LUI | `instruction_families.rs` |
-| Loads/stores | LB, LBU, LH, LHU, LW, LWL, LWR, SB, SH, SW, SWL, SWR | `instruction_families.rs` |
-| COP0 moves | MFC0, MTC0 | `exception_regressions.rs` covers Status-register transfers; other registers/privilege behavior need validation |
-| Exceptions | SYSCALL, BREAK, reserved-instruction path; general/BEV vectors, EPC/Cause/BD, Status-stack push, and RFE restore | `exception_regressions.rs` |
+| Fixed shifts | SLL, SRL, SRA | `instruction_families.rs` |
+| Variable shifts | SLLV, SRLV, SRAV | `instruction_families.rs` |
+| HI/LO transfers | MFHI, MTHI, MFLO, MTLO | `instruction_families.rs` |
+| Multiply/divide | MULT, MULTU, DIV, DIVU; divide-by-zero and signed MIN/-1 handling | `instruction_families.rs`, unit tests in `lib.rs` |
+| Register ALU | ADD, ADDU, SUB, SUBU, AND, OR, XOR, NOR, SLT, SLTU | `instruction_families.rs`; overflow tests in `exception_regressions.rs` |
+| Jumps/branches | J, JAL, JR, JALR, BEQ, BNE, BLTZ, BGEZ, BLTZAL, BGEZAL, BLEZ, BGTZ | `instruction_families.rs` |
+| Immediate ALU | ADDI, ADDIU, SLTI, SLTIU, ANDI, ORI, XORI, LUI | `instruction_families.rs`; ADDI overflow tests in `exception_regressions.rs` |
+| Loads | LB, LBU, LH, LHU, LW, LWL, LWR | `instruction_families.rs`; alignment regressions in `exception_regressions.rs` |
+| Stores | SB, SH, SW, SWL, SWR | `instruction_families.rs`; alignment regressions in `exception_regressions.rs` |
+| COP0 | MFC0, MTC0, RFE | `exception_regressions.rs` |
+| COP1/COP2/COP3 opcodes (0x11–0x13) | Coprocessor Unusable exception with Cause.CE set to 1/2/3 | `exception_regressions.rs`, including delay-slot BD/EPC |
+| Exceptions | Address error (load/fetch and store), syscall, breakpoint, reserved instruction, signed overflow; general/BEV vectors; EPC, Cause.ExcCode/BD; Status mode-stack push and RFE restore | `exception_regressions.rs` |
+
+## Exception behavior currently covered
+
+Exception codes below are the R3000A Cause.ExcCode values exercised by the current tests:
+
+| ExcCode | Name | Existing coverage |
+|---:|---|---|
+| 4 | Address Error (load or instruction fetch) | Misaligned LH/LHU/LW and instruction fetch; delay-slot LW; BEV vector selection |
+| 5 | Address Error (store) | Misaligned SH/SW; delay-slot SW and memory-preservation check |
+| 8 | Syscall | General vector, EPC/Cause, and delay-slot BD/EPC |
+| 9 | Breakpoint | Cause code and non-delay-slot BD clearing |
+| 10 | Reserved Instruction | Unknown SPECIAL/opcode path and invalid COP0 operation |
+| 11 | Coprocessor Unusable | Opcodes 0x11–0x13 with Cause.CE, and in a delay slot |
+| 12 | Overflow | ADDI/ADD/SUB overflow and delay-slot ADDI |
+
+Exception entry currently records EPC as the faulting instruction PC, or the branch PC when the fault occurs in a delay slot; sets Cause.BD for delay-slot faults; clears pending branch state; selects the BEV boot vector when Status.BEV is set; and pushes the low Status mode/interrupt stack bits. This is an implementation summary, not a claim of complete architectural conformance.
 
 ## Known gaps — do not mark Phase 1 complete
 
-- No published exhaustive opcode-by-opcode R3000A conformance suite.
-- COP0 status/interrupt/privilege semantics still need broader validation; these regressions do not establish full R3000A conformance, and interrupt delivery is not integrated end-to-end.
-- Address-error exceptions for every misaligned load/store path and precise exception state need more tests.
+- No exhaustive opcode-by-opcode R3000A conformance suite or external reference comparison.
+- COP0 register semantics, privilege restrictions, interrupt masks/pending bits, and interrupt delivery are not validated end-to-end.
+- TLB/refill and other platform-specific exceptions are not implemented/validated as a complete system.
+- Address-error coverage is representative, not exhaustive across all load/store opcodes, branch forms, and bus faults.
 - Delay-slot exception coverage is focused, not exhaustive across all exception classes and branch forms.
-- No identified, hashed legal IOP test ROM/homebrew run or repeatable boot trace is currently recorded here.
-- Instruction/cycle accounting and deterministic trace/register/RAM-hash comparison against a reference are not yet established.
+- Coprocessor load/store opcodes (LWCz/SWCz) are not specifically handled or validated; Coprocessor Unusable behavior is covered only for opcodes 0x11–0x13.
+- No identified, hashed legal IOP test ROM/homebrew run or repeatable boot trace is recorded here.
+- Instruction/cycle accounting and deterministic trace/register/RAM-hash comparison against a reference are not established.
 - MMIO, timer/interrupt integration, and DMA data movement remain separate system-bus acceptance gaps.
 
 ## Required next evidence
 
-1. Add tests for every supported opcode and exception edge case, with explicit unsupported/reserved behavior.
+1. Add a regression for each implemented opcode and exception edge case; explicitly test unsupported/reserved behavior.
 2. Run a legally obtained test image and record its name, SHA-256, expected result, actual result, and command.
 3. Record deterministic instruction counts and PC/register/RAM hashes across repeated runs.
 4. Update this matrix only when tests or reference evidence support the change.
 
-Do not use a proprietary BIOS or game image in the repository. User-supplied legally obtained images may be tested locally; record hashes and results without redistributing the image.
+Do not commit proprietary BIOS or game images. A legally obtained user-supplied image may be tested locally; record its hash and results without redistributing the image.
