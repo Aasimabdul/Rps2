@@ -223,4 +223,3 @@ fn misaligned_store_in_branch_delay_slot_sets_bd_and_preserves_memory() {
     assert_eq!(ram.read_u32(4).unwrap(), (0x2b << 26) | (8 << 16) | 2);
     assert_eq!(cpu.pending_branch, None);
 }
-
