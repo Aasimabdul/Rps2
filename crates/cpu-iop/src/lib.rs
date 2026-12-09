@@ -178,7 +178,8 @@ impl IopCpu {
                     self.pending_branch = Some(self.gpr[rs]);
                 }
                 0x20 => {
-                    let (value, overflow) = (self.gpr[rs] as i32).overflowing_add(self.gpr[rt] as i32);
+                    let (value, overflow) =
+                        (self.gpr[rs] as i32).overflowing_add(self.gpr[rt] as i32);
                     if overflow {
                         self.enter_exception(pc, 12, branch_from_previous.is_some());
                         branch_from_previous = None;
@@ -188,7 +189,8 @@ impl IopCpu {
                 }
                 0x21 => self.write_gpr(rd, self.gpr[rs].wrapping_add(self.gpr[rt])),
                 0x22 => {
-                    let (value, overflow) = (self.gpr[rs] as i32).overflowing_sub(self.gpr[rt] as i32);
+                    let (value, overflow) =
+                        (self.gpr[rs] as i32).overflowing_sub(self.gpr[rt] as i32);
                     if overflow {
                         self.enter_exception(pc, 12, branch_from_previous.is_some());
                         branch_from_previous = None;
@@ -275,7 +277,8 @@ impl IopCpu {
                 }
             },
             0x08 => {
-                let (value, overflow) = (self.gpr[rs] as i32).overflowing_add(signed_immediate as i32);
+                let (value, overflow) =
+                    (self.gpr[rs] as i32).overflowing_add(signed_immediate as i32);
                 if overflow {
                     self.enter_exception(pc, 12, branch_from_previous.is_some());
                     branch_from_previous = None;
