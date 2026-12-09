@@ -522,9 +522,9 @@ mod tests {
     #[test]
     fn unaligned_merge_loads_preserve_unselected_register_bytes() {
         let mut ram = MemoryRegion::new(32);
-        ram.write_u32(4, 0x4433_2211).unwrap();
-        ram.write_u32(0, (0x22 << 26) | (1 << 16) | 4).unwrap();
-        ram.write_u32(4, (0x26 << 26) | (1 << 16) | 7).unwrap();
+        ram.write_u32(8, 0x4433_2211).unwrap();
+        ram.write_u32(0, (0x22 << 26) | (1 << 16) | 8).unwrap();
+        ram.write_u32(4, (0x26 << 26) | (1 << 16) | 11).unwrap();
         let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
         cpu.gpr[1] = 0xaabb_ccdd;
         cpu.step(&mut ram).unwrap();
