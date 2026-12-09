@@ -175,3 +175,52 @@ fn misaligned_halfword_store_enters_address_error_store_exception() {
     assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 5);
     assert_eq!(ram.read_u32(4).unwrap(), 0);
 }
+
+#[test]
+fn misaligned_unsigned_halfword_load_enters_address_error_load_exception() {
+    // LHU $t0,1($zero)
+    let (mut cpu, mut ram) = cpu_with_instruction((0x25 << 26) | (8 << 16) | 1);
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
+    assert_eq!(cpu.gpr[8], 0);
+}
+
+#[test]
+fn misaligned_load_in_branch_delay_slot_sets_bd_and_branch_epc() {
+    let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
+    // LW $t0,1($zero) in the delay slot of BEQ $zero,$zero,+2.
+    ram.write_u32(4, (0x23 << 26) | (8 << 16) | 1).unwrap();
+
+    cpu.step(&mut ram).unwrap();
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
+    assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.gpr[8], 0);
+    assert_eq!(cpu.pending_branch, None);
+}
+
+#[test]
+fn misaligned_store_in_branch_delay_slot_sets_bd_and_preserves_memory() {
+    let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
+    // SW $t0,2($zero) in the delay slot of BEQ $zero,$zero,+2.
+    ram.write_u32(4, (0x2b << 26) | (8 << 16) | 2).unwrap();
+    cpu.gpr[8] = 0xdead_beef;
+
+    cpu.step(&mut ram).unwrap();
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 5);
+    assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(ram.read_u32(4).unwrap(), (0x2b << 26) | (8 << 16) | 2);
+    assert_eq!(cpu.pending_branch, None);
+}
+
