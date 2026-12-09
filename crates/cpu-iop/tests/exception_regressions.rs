@@ -122,3 +122,56 @@ fn exception_updates_code_and_bd_without_clobbering_other_cause_bits() {
     assert_eq!(cpu.cop0[13] & (1 << 31), 0);
     assert_eq!(cpu.cop0[13] & 0x0000_0300, 0x0000_0300);
 }
+
+#[test]
+fn misaligned_word_load_enters_address_error_load_exception() {
+    // LW $t0,1($zero)
+    let (mut cpu, mut ram) = cpu_with_instruction((0x23 << 26) | 1);
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
+    assert_eq!(cpu.gpr[8], 0);
+}
+
+#[test]
+fn misaligned_halfword_load_enters_address_error_load_exception() {
+    // LH $t0,1($zero)
+    let (mut cpu, mut ram) = cpu_with_instruction((0x21 << 26) | (8 << 16) | 1);
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
+    assert_eq!(cpu.gpr[8], 0);
+}
+
+#[test]
+fn misaligned_word_store_enters_address_error_store_exception() {
+    // SW $t0,2($zero)
+    let (mut cpu, mut ram) = cpu_with_instruction((0x2b << 26) | (8 << 16) | 2);
+    cpu.gpr[8] = 0xdead_beef;
+    ram.write_u32(0, (0x2b << 26) | (8 << 16) | 2).unwrap();
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 5);
+    assert_eq!(ram.read_u32(4).unwrap(), 0);
+}
+
+#[test]
+fn misaligned_halfword_store_enters_address_error_store_exception() {
+    // SH $t0,1($zero)
+    let (mut cpu, mut ram) = cpu_with_instruction((0x29 << 26) | (8 << 16) | 1);
+    cpu.gpr[8] = 0xbeef;
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 5);
+    assert_eq!(ram.read_u32(4).unwrap(), 0);
+}
