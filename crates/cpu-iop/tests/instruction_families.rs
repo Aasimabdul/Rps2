@@ -4,7 +4,13 @@ use ps2_memory::MemoryRegion;
 fn cpu_with(instruction: u32) -> (IopCpu, MemoryRegion) {
     let mut ram = MemoryRegion::new(128);
     ram.write_u32(0, instruction).unwrap();
-    (IopCpu { pc: 0, ..IopCpu::default() }, ram)
+    (
+        IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        },
+        ram,
+    )
 }
 
 fn i_type(op: u32, rs: u32, rt: u32, imm: u16) -> u32 {
