@@ -374,3 +374,35 @@ fn reserved_instruction_in_delay_slot_sets_bd_and_branch_epc() {
     assert_ne!(cpu.cop0[13] & (1 << 31), 0);
     assert_eq!(cpu.pending_branch, None);
 }
+
+#[test]
+fn invalid_cop0_encoding_raises_reserved_instruction() {
+    // COP0 rs=2 is not an implemented R3000A transfer operation.
+    let (mut cpu, mut ram) =
+        cpu_with_instruction((0x10 << 26) | (2 << 21) | (8 << 16) | (12 << 11));
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10);
+    assert_eq!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.gpr[8], 0);
+}
+
+#[test]
+fn invalid_cop0_encoding_in_delay_slot_sets_bd_and_branch_epc() {
+    let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
+    // Unsupported COP0 rs=2 in the delay slot.
+    ram.write_u32(4, (0x10 << 26) | (2 << 21) | (8 << 16) | (12 << 11))
+        .unwrap();
+
+    cpu.step(&mut ram).unwrap();
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10);
+    assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.pending_branch, None);
+}
