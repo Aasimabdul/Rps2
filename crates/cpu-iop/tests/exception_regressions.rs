@@ -303,7 +303,6 @@ fn misaligned_instruction_fetch_uses_boot_vector_when_bev_is_set() {
     assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
 }
 
-
 #[test]
 fn unavailable_coprocessor_opcodes_raise_coprocessor_unusable() {
     for opcode in 0x11..=0x13 {
