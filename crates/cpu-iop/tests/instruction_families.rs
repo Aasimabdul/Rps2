@@ -217,7 +217,6 @@ fn signed_branch_variants_and_linking_branch_are_covered() {
     assert_eq!(cpu.pending_branch, Some(12));
 }
 
-
 #[test]
 fn unaligned_word_load_merge_instructions_cover_all_lanes() {
     // LWL/LWR are intentionally unaligned operations. Each lane has a distinct
@@ -256,13 +255,21 @@ fn unaligned_word_store_merge_instructions_preserve_other_lanes() {
         cpu.gpr[2] = value;
         ram.write_u32(32, original).unwrap();
         cpu.step(&mut ram).unwrap();
-        assert_eq!(ram.read_u32(32).unwrap(), expected_swl[lane as usize], "SWL lane {lane}");
+        assert_eq!(
+            ram.read_u32(32).unwrap(),
+            expected_swl[lane as usize],
+            "SWL lane {lane}"
+        );
 
         cpu.pc = 0;
         ram.write_u32(32, original).unwrap();
         ram.write_u32(0, i_type(0x2e, 1, 2, lane)).unwrap(); // SWR
         cpu.step(&mut ram).unwrap();
-        assert_eq!(ram.read_u32(32).unwrap(), expected_swr[lane as usize], "SWR lane {lane}");
+        assert_eq!(
+            ram.read_u32(32).unwrap(),
+            expected_swr[lane as usize],
+            "SWR lane {lane}"
+        );
     }
 }
 
