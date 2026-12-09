@@ -261,9 +261,27 @@ impl IopCpu {
                     },
                 );
             }
+            0x22 => {
+                // LWL merges the addressed word's left side into the high
+                // bytes of rt, preserving untouched low bytes.
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                let word = IopMemory::read_u32(ram, address & !3)?;
+                let shift = (3 - (address & 3)) * 8;
+                let preserve = if shift == 0 { 0 } else { (1u32 << shift) - 1 };
+                self.write_gpr(rt, (self.gpr[rt] & preserve) | (word << shift));
+            }
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
                 self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
+            }
+            0x26 => {
+                // LWR merges the addressed word's right side into the low
+                // bytes of rt, preserving untouched high bytes.
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                let word = IopMemory::read_u32(ram, address & !3)?;
+                let shift = (address & 3) * 8;
+                let preserve = if shift == 0 { 0 } else { u32::MAX << (32 - shift) };
+                self.write_gpr(rt, (self.gpr[rt] & preserve) | (word >> shift));
             }
             0x28 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
@@ -273,9 +291,28 @@ impl IopCpu {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
                 IopMemory::write_u16(ram, address, self.gpr[rt] as u16)?;
             }
+            0x2a => {
+                // SWL writes the high register bytes into low-addressed lanes.
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                let base = address & !3;
+                let shift = (3 - (address & 3)) * 8;
+                let byte_count = (address & 3) + 1;
+                let preserve = if byte_count == 4 { 0 } else { u32::MAX << (byte_count * 8) };
+                let old = IopMemory::read_u32(ram, base)?;
+                IopMemory::write_u32(ram, base, (old & preserve) | (self.gpr[rt] >> shift))?;
+            }
             0x2b => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
                 IopMemory::write_u32(ram, address, self.gpr[rt])?;
+            }
+            0x2e => {
+                // SWR writes the low register bytes into high-addressed lanes.
+                let address = self.gpr[rs].wrapping_add(signed_immediate);
+                let base = address & !3;
+                let shift = (address & 3) * 8;
+                let preserve = if shift == 0 { 0 } else { (1u32 << shift) - 1 };
+                let old = IopMemory::read_u32(ram, base)?;
+                IopMemory::write_u32(ram, base, (old & preserve) | (self.gpr[rt] << shift))?;
             }
             _ => return Err(IopError::Unsupported { pc, instruction }),
         }
@@ -481,5 +518,29 @@ mod tests {
         cpu.step(&mut ram).unwrap();
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[2], 0x9876_5432);
+    }
+    #[test]
+    fn unaligned_merge_loads_preserve_unselected_register_bytes() {
+        let mut ram = MemoryRegion::new(32);
+        ram.write_u32(8, 0x4433_2211).unwrap();
+        ram.write_u32(0, (0x22 << 26) | (1 << 16) | 8).unwrap();
+        ram.write_u32(4, (0x26 << 26) | (1 << 16) | 11).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[1] = 0xaabb_ccdd;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[1], 0x11bb_ccdd);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[1], 0x11bb_cc44);
+    }
+
+    #[test]
+    fn unaligned_merge_store_preserves_unselected_memory_bytes() {
+        let mut ram = MemoryRegion::new(32);
+        ram.write_u32(4, 0xaabb_ccdd).unwrap();
+        ram.write_u32(0, (0x2a << 26) | (1 << 16) | 5).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.gpr[1] = 0x1122_3344;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(ram.read_u32(4).unwrap(), 0xaabb_1122);
     }
 }
