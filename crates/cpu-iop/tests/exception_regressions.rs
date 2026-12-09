@@ -406,3 +406,42 @@ fn invalid_cop0_encoding_in_delay_slot_sets_bd_and_branch_epc() {
     assert_ne!(cpu.cop0[13] & (1 << 31), 0);
     assert_eq!(cpu.pending_branch, None);
 }
+
+#[test]
+fn invalid_regimm_rt_encodings_raise_reserved_instruction_without_linking() {
+    // REGIMM only defines BLTZ/BGEZ and their link variants in this
+    // interpreter. Every other rt encoding must trap rather than branch.
+    for rt in (0u32..32).filter(|rt| !matches!(rt, 0 | 1 | 16 | 17)) {
+        let instruction = (0x01 << 26) | (1 << 21) | (rt << 16) | 2;
+        let (mut cpu, mut ram) = cpu_with_instruction(instruction);
+        cpu.gpr[1] = 0;
+        cpu.gpr[31] = 0x1234_5678;
+        cpu.pending_branch = None;
+
+        cpu.step(&mut ram).unwrap();
+
+        assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR, "REGIMM rt={rt}");
+        assert_eq!(cpu.cop0[14], 0, "REGIMM rt={rt}");
+        assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10, "REGIMM rt={rt}");
+        assert_eq!(cpu.cop0[13] & (1 << 31), 0, "REGIMM rt={rt}");
+        assert_eq!(cpu.gpr[31], 0x1234_5678, "REGIMM rt={rt}");
+        assert_eq!(cpu.pending_branch, None, "REGIMM rt={rt}");
+    }
+}
+
+#[test]
+fn invalid_regimm_encoding_in_delay_slot_sets_bd_and_branch_epc() {
+    let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
+    // BLTZAL-like encoding with an unsupported REGIMM rt value in the delay slot.
+    ram.write_u32(4, (0x01 << 26) | (1 << 21) | (2 << 16) | 2)
+        .unwrap();
+
+    cpu.step(&mut ram).unwrap();
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 0);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 10);
+    assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+    assert_eq!(cpu.pending_branch, None);
+}
