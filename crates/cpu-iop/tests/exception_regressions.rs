@@ -227,7 +227,7 @@ fn misaligned_store_in_branch_delay_slot_sets_bd_and_preserves_memory() {
 #[test]
 fn signed_add_overflow_enters_overflow_exception_without_writing_destination() {
     for instruction in [
-        (0x08 << 26) | (8 << 21) | (9 << 16) | 1, // ADDI $t1,$t0,1
+        (0x08 << 26) | (8 << 21) | (9 << 16) | 1,  // ADDI $t1,$t0,1
         (8 << 21) | (9 << 16) | (10 << 11) | 0x20, // ADD $t2,$t0,$t1
         (8 << 21) | (9 << 16) | (10 << 11) | 0x22, // SUB $t2,$t0,$t1
     ] {
