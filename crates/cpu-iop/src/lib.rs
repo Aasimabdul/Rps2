@@ -280,7 +280,11 @@ impl IopCpu {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
                 let word = IopMemory::read_u32(ram, address & !3)?;
                 let shift = (address & 3) * 8;
-                let preserve = if shift == 0 { 0 } else { u32::MAX << (32 - shift) };
+                let preserve = if shift == 0 {
+                    0
+                } else {
+                    u32::MAX << (32 - shift)
+                };
                 self.write_gpr(rt, (self.gpr[rt] & preserve) | (word >> shift));
             }
             0x28 => {
@@ -297,7 +301,11 @@ impl IopCpu {
                 let base = address & !3;
                 let shift = (3 - (address & 3)) * 8;
                 let byte_count = (address & 3) + 1;
-                let preserve = if byte_count == 4 { 0 } else { u32::MAX << (byte_count * 8) };
+                let preserve = if byte_count == 4 {
+                    0
+                } else {
+                    u32::MAX << (byte_count * 8)
+                };
                 let old = IopMemory::read_u32(ram, base)?;
                 IopMemory::write_u32(ram, base, (old & preserve) | (self.gpr[rt] >> shift))?;
             }
@@ -525,7 +533,10 @@ mod tests {
         ram.write_u32(8, 0x4433_2211).unwrap();
         ram.write_u32(0, (0x22 << 26) | (1 << 16) | 8).unwrap();
         ram.write_u32(4, (0x26 << 26) | (1 << 16) | 11).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.gpr[1] = 0xaabb_ccdd;
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.gpr[1], 0x11bb_ccdd);
