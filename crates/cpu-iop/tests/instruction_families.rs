@@ -120,3 +120,99 @@ fn branch_comparison_sets_pending_target_only_when_taken() {
     cpu.step(&mut ram).unwrap();
     assert_eq!(cpu.pending_branch, None);
 }
+
+#[test]
+fn fixed_and_variable_shifts_preserve_mips_shift_semantics() {
+    let (mut cpu, mut ram) = cpu_with(r_type(0, 1, 2, 4, 0x00)); // sll
+    cpu.gpr[1] = 0x8000_0001;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[2], 0x10);
+
+    cpu.pc = 0;
+    ram.write_u32(0, r_type(3, 1, 4, 0, 0x07)).unwrap(); // srav
+    cpu.gpr[1] = 0x8000_0000;
+    cpu.gpr[3] = 33; // shift amount is masked to five bits
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[4], 0xc000_0000);
+
+    cpu.pc = 0;
+    ram.write_u32(0, r_type(0, 1, 5, 4, 0x03)).unwrap(); // sra
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[5], 0xf800_0000);
+}
+
+#[test]
+fn immediate_signed_and_unsigned_comparisons_use_distinct_rules() {
+    let (mut cpu, mut ram) = cpu_with(i_type(0x0a, 1, 2, 0xffff)); // slti
+    cpu.gpr[1] = 0x8000_0000;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[2], 1); // i32::MIN < -1
+
+    cpu.pc = 0;
+    ram.write_u32(0, i_type(0x0b, 1, 3, 0xffff)).unwrap(); // sltiu
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[3], 1); // 0x80000000 < sign-extended 0xffffffff
+
+    cpu.pc = 0;
+    ram.write_u32(0, i_type(0x0b, 1, 4, 1)).unwrap();
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[4], 0);
+}
+
+#[test]
+fn jump_and_link_preserve_delay_slot_and_link_address() {
+    let (mut cpu, mut ram) = cpu_with((0x03 << 26) | 4); // jal 0x10
+    ram.write_u32(4, i_type(0x09, 0, 8, 7)).unwrap(); // delay slot
+    ram.write_u32(16, i_type(0x09, 0, 9, 9)).unwrap();
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[31], 8);
+    assert_eq!(cpu.pending_branch, Some(16));
+    assert_eq!(cpu.pc, 4);
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[8], 7);
+    assert_eq!(cpu.pc, 16);
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[9], 9);
+}
+
+#[test]
+fn jump_register_and_link_register_use_architectural_return_address() {
+    let (mut cpu, mut ram) = cpu_with(r_type(1, 0, 0, 0, 0x08)); // jr $at
+    ram.write_u32(4, i_type(0x09, 0, 8, 3)).unwrap();
+    ram.write_u32(20, i_type(0x09, 0, 9, 5)).unwrap();
+    cpu.gpr[1] = 20;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.pending_branch, Some(20));
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[8], 3);
+    assert_eq!(cpu.pc, 20);
+
+    cpu.pc = 0;
+    ram.write_u32(0, r_type(1, 0, 10, 0, 0x09)).unwrap(); // jalr $t2,$at
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[10], 8);
+    assert_eq!(cpu.pending_branch, Some(20));
+}
+
+#[test]
+fn signed_branch_variants_and_linking_branch_are_covered() {
+    let (mut cpu, mut ram) = cpu_with(i_type(0x01, 1, 0, 2)); // bltz
+    cpu.gpr[1] = 0xffff_ffff;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.pending_branch, Some(12));
+
+    cpu.pc = 0;
+    cpu.pending_branch = None;
+    ram.write_u32(0, i_type(0x07, 1, 0, 2)).unwrap(); // bgtz
+    cpu.gpr[1] = 1;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.pending_branch, Some(12));
+
+    cpu.pc = 0;
+    cpu.pending_branch = None;
+    ram.write_u32(0, i_type(0x01, 1, 17, 2)).unwrap(); // bgezal
+    cpu.gpr[1] = 0;
+    cpu.step(&mut ram).unwrap();
+    assert_eq!(cpu.gpr[31], 8);
+    assert_eq!(cpu.pending_branch, Some(12));
+}
