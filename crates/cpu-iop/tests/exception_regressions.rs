@@ -233,7 +233,11 @@ fn signed_add_overflow_enters_overflow_exception_without_writing_destination() {
     ] {
         let (mut cpu, mut ram) = cpu_with_instruction(instruction);
         cpu.gpr[8] = i32::MAX as u32;
-        cpu.gpr[9] = if instruction & 0x3f == 0x22 { 0xffff_ffff } else { 1 };
+        cpu.gpr[9] = if instruction & 0x3f == 0x22 {
+            0xffff_ffff
+        } else {
+            1
+        };
         cpu.gpr[10] = 0x1234_5678;
 
         cpu.step(&mut ram).unwrap();
@@ -241,7 +245,14 @@ fn signed_add_overflow_enters_overflow_exception_without_writing_destination() {
         assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
         assert_eq!(cpu.cop0[14], 0);
         assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 12);
-        assert_eq!(cpu.gpr[9], if instruction >> 26 == 0x08 { 1 } else { cpu.gpr[9] });
+        assert_eq!(
+            cpu.gpr[9],
+            if instruction >> 26 == 0x08 {
+                1
+            } else {
+                cpu.gpr[9]
+            }
+        );
         if instruction >> 26 == 0 {
             assert_eq!(cpu.gpr[10], 0x1234_5678);
         }
@@ -251,7 +262,8 @@ fn signed_add_overflow_enters_overflow_exception_without_writing_destination() {
 #[test]
 fn signed_add_overflow_in_delay_slot_sets_bd_and_branch_epc() {
     let (mut cpu, mut ram) = cpu_with_instruction((0x04 << 26) | 2);
-    ram.write_u32(4, (0x08 << 26) | (8 << 21) | (9 << 16) | 1).unwrap();
+    ram.write_u32(4, (0x08 << 26) | (8 << 21) | (9 << 16) | 1)
+        .unwrap();
     cpu.gpr[8] = i32::MAX as u32;
 
     cpu.step(&mut ram).unwrap();
