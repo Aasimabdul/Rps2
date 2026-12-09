@@ -280,15 +280,20 @@ impl IopCpu {
             }
             0x21 | 0x25 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
-                let value = IopMemory::read_u16(ram, address)?;
-                self.write_gpr(
-                    rt,
-                    if opcode == 0x21 {
-                        value as i16 as i32 as u32
-                    } else {
-                        value as u32
-                    },
-                );
+                if address & 1 != 0 {
+                    self.enter_exception(pc, 4, branch_from_previous.is_some());
+                    branch_from_previous = None;
+                } else {
+                    let value = IopMemory::read_u16(ram, address)?;
+                    self.write_gpr(
+                        rt,
+                        if opcode == 0x21 {
+                            value as i16 as i32 as u32
+                        } else {
+                            value as u32
+                        },
+                    );
+                }
             }
             0x22 => {
                 // LWL merges the addressed word's left side into the high
@@ -301,7 +306,12 @@ impl IopCpu {
             }
             0x23 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
-                self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
+                if address & 3 != 0 {
+                    self.enter_exception(pc, 4, branch_from_previous.is_some());
+                    branch_from_previous = None;
+                } else {
+                    self.write_gpr(rt, IopMemory::read_u32(ram, address)?);
+                }
             }
             0x26 => {
                 // LWR merges the addressed word's right side into the low
@@ -322,7 +332,12 @@ impl IopCpu {
             }
             0x29 => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
-                IopMemory::write_u16(ram, address, self.gpr[rt] as u16)?;
+                if address & 1 != 0 {
+                    self.enter_exception(pc, 5, branch_from_previous.is_some());
+                    branch_from_previous = None;
+                } else {
+                    IopMemory::write_u16(ram, address, self.gpr[rt] as u16)?;
+                }
             }
             0x2a => {
                 // SWL writes the high register bytes into low-addressed lanes.
@@ -340,7 +355,12 @@ impl IopCpu {
             }
             0x2b => {
                 let address = self.gpr[rs].wrapping_add(signed_immediate);
-                IopMemory::write_u32(ram, address, self.gpr[rt])?;
+                if address & 3 != 0 {
+                    self.enter_exception(pc, 5, branch_from_previous.is_some());
+                    branch_from_previous = None;
+                } else {
+                    IopMemory::write_u32(ram, address, self.gpr[rt])?;
+                }
             }
             0x2e => {
                 // SWR writes the low register bytes into high-addressed lanes.
