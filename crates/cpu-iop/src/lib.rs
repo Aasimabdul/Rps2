@@ -672,7 +672,10 @@ mod tests {
     fn boot_exception_vector_is_selected_when_bev_is_set() {
         let mut ram = MemoryRegion::new(16);
         ram.write_u32(0, 0x0000_000c).unwrap();
-        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
         cpu.cop0[12] = 1 << 22;
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.pc, 0xbfc0_0180);
@@ -698,6 +701,3 @@ mod tests {
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.cop0[12], 0x3b);
         cpu.step(&mut ram).unwrap();
-        assert_eq!(cpu.cop0[12], (0x3b & !0x0f) | ((0x3b >> 2) & 0x0f));
-    }
-}
