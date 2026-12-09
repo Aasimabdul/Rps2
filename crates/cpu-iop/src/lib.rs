@@ -701,3 +701,6 @@ mod tests {
         cpu.step(&mut ram).unwrap();
         assert_eq!(cpu.cop0[12], 0x3b);
         cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.cop0[12], (0x3b & !0x0f) | ((0x3b >> 2) & 0x0f));
+    }
+}
