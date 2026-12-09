@@ -227,6 +227,17 @@ impl IopCpu {
                     );
                 }
             }
+            // R3000A COP0 moves and RFE status-stack restore.
+            0x10 => match rs {
+                0x00 => self.write_gpr(rt, self.cop0[rd]), // MFC0
+                0x04 => self.cop0[rd] = self.gpr[rt],      // MTC0
+                0x10 if instruction & 0x3f == 0x10 => {
+                    // RFE restores the previous KU/IE pair from the status stack.
+                    let status = self.cop0[12];
+                    self.cop0[12] = (status & !0x3c) | ((status & 0x0f) << 2);
+                }
+                _ => return Err(IopError::Unsupported { pc, instruction }),
+            },
             0x09 => self.write_gpr(rt, self.gpr[rs].wrapping_add(signed_immediate)),
             0x0a => self.write_gpr(
                 rt,
@@ -613,5 +624,23 @@ mod tests {
                 "SWR offset {offset}"
             );
         }
+    }
+
+    #[test]
+    fn cop0_moves_and_rfe_status_stack_are_supported() {
+        let mut ram = MemoryRegion::new(16);
+        // MFC0 $t0, Status; MTC0 $t1, Status; RFE
+        ram.write_u32(0, (0x10 << 26) | (0 << 21) | (8 << 16) | (12 << 11)).unwrap();
+        ram.write_u32(4, (0x10 << 26) | (4 << 21) | (9 << 16) | (12 << 11)).unwrap();
+        ram.write_u32(8, 0x4200_0010).unwrap();
+        let mut cpu = IopCpu { pc: 0, ..IopCpu::default() };
+        cpu.cop0[12] = 0x2d;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.gpr[8], 0x2d);
+        cpu.gpr[9] = 0x3b;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.cop0[12], 0x3b);
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.cop0[12], (0x3b & !0x3c) | ((0x3b & 0x0f) << 2));
     }
 }
