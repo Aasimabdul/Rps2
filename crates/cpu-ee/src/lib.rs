@@ -514,6 +514,31 @@ mod tests {
     }
 
     #[test]
+    fn unsigned_word_divide_handles_normal_and_zero_divisors() {
+        let mut ram = MemoryRegion::new(16);
+        // DIVU $t0,$t1
+        ram.write_u32(0, (8 << 21) | (9 << 16) | 0x1b).unwrap();
+        let mut cpu = EeCpu {
+            pc: 0,
+            ..EeCpu::default()
+        };
+
+        cpu.gpr[8] = 100;
+        cpu.gpr[9] = 9;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, 11);
+        assert_eq!(cpu.hi, 1);
+
+        // R5900 word results are sign-extended to the EE's 64-bit GPR width.
+        cpu.pc = 0;
+        cpu.gpr[8] = 0x8000_0000;
+        cpu.gpr[9] = 0;
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.lo, u64::MAX);
+        assert_eq!(cpu.hi, 0xffff_ffff_8000_0000);
+    }
+
+    #[test]
     fn unsupported_instruction_is_reported() {
         let mut ram = MemoryRegion::new(16);
         ram.write_u32(0, 0xfc00_0000).unwrap();
