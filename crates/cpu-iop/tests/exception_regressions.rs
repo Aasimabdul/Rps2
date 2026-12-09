@@ -276,3 +276,29 @@ fn signed_add_overflow_in_delay_slot_sets_bd_and_branch_epc() {
     assert_eq!(cpu.gpr[9], 0);
     assert_eq!(cpu.pending_branch, None);
 }
+
+#[test]
+fn misaligned_instruction_fetch_enters_address_error_load_exception() {
+    let (mut cpu, mut ram) = cpu_with_instruction(0);
+    cpu.pc = 1;
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, GENERAL_EXCEPTION_VECTOR);
+    assert_eq!(cpu.cop0[14], 1);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
+    assert_eq!(cpu.cop0[13] & (1 << 31), 0);
+}
+
+#[test]
+fn misaligned_instruction_fetch_uses_boot_vector_when_bev_is_set() {
+    let (mut cpu, mut ram) = cpu_with_instruction(0);
+    cpu.pc = 2;
+    cpu.cop0[12] = 1 << 22;
+
+    cpu.step(&mut ram).unwrap();
+
+    assert_eq!(cpu.pc, 0xbfc0_0180);
+    assert_eq!(cpu.cop0[14], 2);
+    assert_eq!((cpu.cop0[13] >> 2) & 0x1f, 4);
+}
