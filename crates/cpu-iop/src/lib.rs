@@ -537,11 +537,8 @@ mod tests {
         for offset in 0..4u32 {
             let mut ram = MemoryRegion::new(32);
             ram.write_u32(8, 0x4433_2211).unwrap();
-            ram.write_u32(
-                0,
-                (0x22 << 26) | (2 << 21) | (1 << 16) | offset,
-            )
-            .unwrap();
+            ram.write_u32(0, (0x22 << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
             let mut cpu = IopCpu {
                 pc: 0,
                 ..IopCpu::default()
@@ -549,17 +546,17 @@ mod tests {
             cpu.gpr[2] = 8;
             cpu.gpr[1] = 0xaabb_ccdd;
             cpu.step(&mut ram).unwrap();
-            assert_eq!(cpu.gpr[1], lwl_expected[offset as usize], "LWL offset {offset}");
+            assert_eq!(
+                cpu.gpr[1], lwl_expected[offset as usize],
+                "LWL offset {offset}"
+            );
         }
 
         for offset in 0..4u32 {
             let mut ram = MemoryRegion::new(32);
             ram.write_u32(8, 0x4433_2211).unwrap();
-            ram.write_u32(
-                0,
-                (0x26 << 26) | (2 << 21) | (1 << 16) | offset,
-            )
-            .unwrap();
+            ram.write_u32(0, (0x26 << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
             let mut cpu = IopCpu {
                 pc: 0,
                 ..IopCpu::default()
@@ -567,7 +564,10 @@ mod tests {
             cpu.gpr[2] = 8;
             cpu.gpr[1] = 0xaabb_ccdd;
             cpu.step(&mut ram).unwrap();
-            assert_eq!(cpu.gpr[1], lwr_expected[offset as usize], "LWR offset {offset}");
+            assert_eq!(
+                cpu.gpr[1], lwr_expected[offset as usize],
+                "LWR offset {offset}"
+            );
         }
     }
 
@@ -579,11 +579,8 @@ mod tests {
         for offset in 0..4u32 {
             let mut ram = MemoryRegion::new(32);
             ram.write_u32(8, 0xaabb_ccdd).unwrap();
-            ram.write_u32(
-                0,
-                (0x2a << 26) | (2 << 21) | (1 << 16) | offset,
-            )
-            .unwrap();
+            ram.write_u32(0, (0x2a << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
             let mut cpu = IopCpu {
                 pc: 0,
                 ..IopCpu::default()
@@ -591,17 +588,18 @@ mod tests {
             cpu.gpr[2] = 8;
             cpu.gpr[1] = 0x1122_3344;
             cpu.step(&mut ram).unwrap();
-            assert_eq!(ram.read_u32(8).unwrap(), swl_expected[offset as usize], "SWL offset {offset}");
+            assert_eq!(
+                ram.read_u32(8).unwrap(),
+                swl_expected[offset as usize],
+                "SWL offset {offset}"
+            );
         }
 
         for offset in 0..4u32 {
             let mut ram = MemoryRegion::new(32);
             ram.write_u32(8, 0xaabb_ccdd).unwrap();
-            ram.write_u32(
-                0,
-                (0x2e << 26) | (2 << 21) | (1 << 16) | offset,
-            )
-            .unwrap();
+            ram.write_u32(0, (0x2e << 26) | (2 << 21) | (1 << 16) | offset)
+                .unwrap();
             let mut cpu = IopCpu {
                 pc: 0,
                 ..IopCpu::default()
@@ -609,7 +607,11 @@ mod tests {
             cpu.gpr[2] = 8;
             cpu.gpr[1] = 0x1122_3344;
             cpu.step(&mut ram).unwrap();
-            assert_eq!(ram.read_u32(8).unwrap(), swr_expected[offset as usize], "SWR offset {offset}");
+            assert_eq!(
+                ram.read_u32(8).unwrap(),
+                swr_expected[offset as usize],
+                "SWR offset {offset}"
+            );
         }
     }
 }
