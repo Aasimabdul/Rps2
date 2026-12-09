@@ -166,11 +166,11 @@ impl IopCpu {
                 }
                 0x08 => self.pending_branch = Some(self.gpr[rs]),
                 0x0c => {
-                    self.enter_exception(pc, 8);
+                    self.enter_exception(pc, 8, branch_from_previous.is_some());
                     branch_from_previous = None;
                 }
                 0x0d => {
-                    self.enter_exception(pc, 9);
+                    self.enter_exception(pc, 9, branch_from_previous.is_some());
                     branch_from_previous = None;
                 }
                 0x09 => {
@@ -186,7 +186,7 @@ impl IopCpu {
                 0x2a => self.write_gpr(rd, ((self.gpr[rs] as i32) < (self.gpr[rt] as i32)) as u32),
                 0x2b => self.write_gpr(rd, (self.gpr[rs] < self.gpr[rt]) as u32),
                 _ => {
-                    self.enter_exception(pc, 10);
+                    self.enter_exception(pc, 10, branch_from_previous.is_some());
                     branch_from_previous = None;
                 }
             },
@@ -213,7 +213,7 @@ impl IopCpu {
                     0 | 16 => is_negative,
                     1 | 17 => !is_negative,
                     _ => {
-                        self.enter_exception(pc, 10);
+                        self.enter_exception(pc, 10, branch_from_previous.is_some());
                         branch_from_previous = None;
                         false
                     }
@@ -252,7 +252,7 @@ impl IopCpu {
                     self.cop0[12] = (status & !0x0f) | ((status >> 2) & 0x0f);
                 }
                 _ => {
-                    self.enter_exception(pc, 10);
+                    self.enter_exception(pc, 10, branch_from_previous.is_some());
                     branch_from_previous = None;
                 }
             },
@@ -352,7 +352,7 @@ impl IopCpu {
                 IopMemory::write_u32(ram, base, (old & preserve) | (self.gpr[rt] << shift))?;
             }
             _ => {
-                self.enter_exception(pc, 10);
+                self.enter_exception(pc, 10, branch_from_previous.is_some());
                 branch_from_previous = None;
             }
         }
@@ -363,15 +363,20 @@ impl IopCpu {
         Ok(())
     }
     /// Enter an R3000A exception for an instruction at `pc`.
-    fn enter_exception(&mut self, pc: u32, exception_code: u32) {
+    fn enter_exception(&mut self, pc: u32, exception_code: u32, in_delay_slot: bool) {
         let status = self.cop0[12];
         let vector = if status & (1 << 22) != 0 {
             0xbfc0_0180
         } else {
             0x8000_0080
         };
-        self.cop0[14] = pc;
-        self.cop0[13] = (self.cop0[13] & !0x7c) | ((exception_code & 0x1f) << 2);
+        self.cop0[14] = if in_delay_slot { pc.wrapping_sub(4) } else { pc };
+        let cause = (self.cop0[13] & !0x7c) | ((exception_code & 0x1f) << 2);
+        self.cop0[13] = if in_delay_slot {
+            cause | (1 << 31)
+        } else {
+            cause & !(1 << 31)
+        };
         self.cop0[12] = (status & !0x3f) | ((status << 2) & 0x3f);
         self.pending_branch = None;
         self.pc = vector;
@@ -679,6 +684,49 @@ mod tests {
             assert_eq!(cpu.cop0[12] & 0x3f, 0x3c);
             assert_eq!(cpu.pending_branch, None);
         }
+    }
+
+
+    #[test]
+    fn exception_in_branch_delay_slot_sets_bd_and_branch_epc() {
+        let mut ram = MemoryRegion::new(32);
+        // beq $zero,$zero,+2; syscall in the delay slot
+        ram.write_u32(0, (0x04 << 26) | 2).unwrap();
+        ram.write_u32(4, 0x0000_000c).unwrap();
+        let mut cpu = IopCpu {
+            pc: 0,
+            ..IopCpu::default()
+        };
+
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.pending_branch, Some(12));
+        cpu.step(&mut ram).unwrap();
+
+        assert_eq!(cpu.pc, 0x8000_0080);
+        assert_eq!(cpu.cop0[14], 0);
+        assert_eq!(cpu.cop0[13] & 0x7c, 8 << 2);
+        assert_ne!(cpu.cop0[13] & (1 << 31), 0);
+        assert_eq!(cpu.pending_branch, None);
+    }
+
+    #[test]
+    fn exception_outside_delay_slot_clears_stale_bd_bit() {
+        let mut ram = MemoryRegion::new(16);
+        ram.write_u32(0, 0x0000_000c).unwrap();
+        let mut cpu = IopCpu {
+            pc: 0,
+            cop0: {
+                let mut cop0 = [0; 32];
+                cop0[13] = 1 << 31;
+                cop0
+            },
+            ..IopCpu::default()
+        };
+
+        cpu.step(&mut ram).unwrap();
+
+        assert_eq!(cpu.cop0[14], 0);
+        assert_eq!(cpu.cop0[13] & (1 << 31), 0);
     }
 
     #[test]
