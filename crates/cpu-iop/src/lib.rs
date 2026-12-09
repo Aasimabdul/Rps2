@@ -625,6 +625,7 @@ mod tests {
             );
         }
     }
+
     #[test]
     fn cop0_moves_and_rfe_status_stack_are_supported() {
         let mut ram = MemoryRegion::new(16);
