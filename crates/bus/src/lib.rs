@@ -322,7 +322,6 @@ mod tests {
             Err(BusError::UnmappedAddress(_))
         ));
     }
-}
 
     #[test]
     fn iop_low_ram_and_segmented_ram_aliases_share_storage() {
@@ -368,4 +367,4 @@ mod tests {
         assert_eq!(bus.read_ee_u32(0x100).unwrap(), 0x1122_3344);
         assert_eq!(bus.read_iop_u32(0x100).unwrap(), 0x5566_7788);
     }
-
+}
