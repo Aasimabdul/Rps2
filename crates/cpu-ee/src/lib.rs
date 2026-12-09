@@ -182,7 +182,7 @@ impl EeCpu {
                 0x09 => {
                     self.write_gpr(rd, self.pc.wrapping_add(4) as u64);
                     self.pending_branch = Some(self.gpr[rs] as u32);
-                },
+                }
                 0x21 => self.write_gpr(
                     rd,
                     ((self.gpr[rs] as u32).wrapping_add(self.gpr[rt] as u32)) as i32 as i64 as u64,
